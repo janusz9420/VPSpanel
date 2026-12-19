@@ -19,6 +19,8 @@ from app.users import (
     current_user,
     hash_password,
     load_users,
+    log_login,
+    read_login_log,
     public_view,
     require_admin,
     save_users,
@@ -69,14 +71,19 @@ def _clean_domains(domains: List[str]) -> List[str]:
 @router.post("/api/auth/login")
 def login(payload: LoginRequest, request: Request):
     ip = client_ip(request)
-    if locked_out(ip):
-        raise HTTPException(status_code=429, detail="Zbyt wiele nieudanych prób. Spróbuj za kilka minut.")
+    ua = request.headers.get("user-agent", "")
     username = payload.username.strip().lower()
+    if locked_out(ip):
+        log_login(username, ip, False, "IP zablokowane (zbyt wiele prób)", ua)
+        raise HTTPException(status_code=429, detail="Zbyt wiele nieudanych prób. Spróbuj za kilka minut.")
     user = load_users().get(username)
     if not user or not verify_password(payload.password, user["password"]):
         register_failure(ip)
+        log_login(username, ip, False, "nieznany login" if not user else "złe hasło", ua)
         raise HTTPException(status_code=401, detail="Nieprawidłowy login lub hasło")
     clear_failures(ip)
+    log_login(username, ip, True, "zalogowano", ua)
+    user = load_users()[username]
     resp = JSONResponse({"status": "ok", "user": public_view(username, user)})
     resp.set_cookie(
         SESSION_COOKIE,
@@ -123,6 +130,12 @@ def change_own_password(payload: PasswordChange, request: Request):
 
 
 # ---------- user management (admin only) ----------
+
+@router.get("/api/users/logins")
+def login_history(request: Request, limit: int = 200, failed_only: bool = False, username: str = ""):
+    require_admin(request)
+    limit = max(1, min(limit, 1000))
+    return {"entries": read_login_log(limit, failed_only, username.strip().lower())}
 
 @router.get("/api/users")
 def list_users(request: Request):

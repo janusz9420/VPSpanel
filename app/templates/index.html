@@ -398,9 +398,24 @@
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
-            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Login</th><th class="px-6 py-3.5">Rola</th><th class="px-6 py-3.5">Domeny</th><th class="px-6 py-3.5 text-right">Akcje</th></tr></thead>
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Login</th><th class="px-6 py-3.5">Rola</th><th class="px-6 py-3.5">Dostęp</th><th class="px-6 py-3.5">Ostatnie logowanie</th><th class="px-6 py-3.5 text-right">Akcje</th></tr></thead>
             <tbody id="usersTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2">
+            <span class="text-sm font-medium text-white">Historia logowań</span>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-xs text-zinc-400"><input id="loginsFailedOnly" type="checkbox" onchange="loadLoginLog()" /> Tylko nieudane próby</label>
+              <button onclick="loadLoginLog()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+            </div>
+          </div>
+          <div class="max-h-96 overflow-y-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase sticky top-0"><tr><th class="px-6 py-3">Czas</th><th class="px-6 py-3">Login</th><th class="px-6 py-3">Adres IP</th><th class="px-6 py-3">Wynik</th><th class="px-6 py-3">Przeglądarka</th></tr></thead>
+              <tbody id="loginLogBody" class="divide-y divide-zinc-800"></tbody>
+            </table>
+          </div>
         </div>
         <p class="text-xs text-zinc-500">Administrator ma pełny dostęp. Użytkownik widzi tylko przypisane mu domeny (SSL, DNS, poczta, FTP, instalacja aplikacji) i może tworzyć bazy danych oraz konta FTP z nazwą zaczynającą się od <code>login_</code>.</p>
       </div>
@@ -450,20 +465,44 @@
       const tbody = document.getElementById('usersTableBody');
       try {
         const res = await fetch('/api/users');
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd pobierania użytkowników');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd pobierania użytkowników'));
         tbody.innerHTML = data.users.map(u => `
           <tr class="hover:bg-zinc-900/50">
             <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(u.username)}${me && u.username === me.username ? ' <span class="text-[10px] text-zinc-500">(Ty)</span>' : ''}</td>
             <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs ${u.role === 'admin' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'}">${u.role === 'admin' ? 'Administrator' : 'Użytkownik'}</span></td>
-            <td class="px-6 py-3.5 text-xs text-zinc-400">${u.role === 'admin' ? 'wszystkie' : (u.domains.map(escapeHtml).join(', ') || '—')}</td>
+            <td class="px-6 py-3.5 text-xs text-zinc-400">${u.role === 'admin'
+              ? '<span class="text-zinc-300">Cały serwer</span> — wszystkie domeny, usługi, firewall, pliki, użytkownicy'
+              : (u.domains.length ? `Tylko domeny: <span class="text-zinc-300">${u.domains.map(escapeHtml).join(', ')}</span>` : '<span class="text-amber-400">Brak przypisanych domen</span>')}</td>
+            <td class="px-6 py-3.5 text-xs text-zinc-400 whitespace-nowrap">${u.last_login ? `${escapeHtml(u.last_login)}<div class="text-[11px] text-zinc-500">${escapeHtml(u.last_login_ip)}</div>` : 'nigdy'}</td>
             <td class="px-6 py-3.5 text-right space-x-1">
               <button onclick='openUserModal(${escapeHtml(JSON.stringify(u))})' class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Edytuj</button>
               ${me && u.username === me.username ? '' : `<button onclick="deleteUser(${jsArg(u.username)})" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>`}
             </td>
           </tr>`).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-6 text-center text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-6 text-center text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function loadLoginLog() {
+      const tbody = document.getElementById('loginLogBody');
+      const failed = document.getElementById('loginsFailedOnly').checked;
+      try {
+        const res = await fetch(`/api/users/logins?limit=300&failed_only=${failed}`);
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd pobierania historii'));
+        if (!data.entries.length) { tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-6 text-center text-sm text-zinc-500">Brak wpisów.</td></tr>`; return; }
+        tbody.innerHTML = data.entries.map(e => `
+          <tr class="hover:bg-zinc-900/50">
+            <td class="px-6 py-2.5 text-xs text-zinc-400 whitespace-nowrap">${escapeHtml(e.time)}</td>
+            <td class="px-6 py-2.5 text-white">${escapeHtml(e.username) || '<span class="text-zinc-500">(puste)</span>'}</td>
+            <td class="px-6 py-2.5 text-xs text-zinc-300 font-mono">${escapeHtml(e.ip)}</td>
+            <td class="px-6 py-2.5"><span class="px-2 py-0.5 rounded text-xs whitespace-nowrap ${e.ok ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}">${e.ok ? 'Udane' : 'Nieudane'} — ${escapeHtml(e.reason)}</span></td>
+            <td class="px-6 py-2.5 text-[11px] text-zinc-500 max-w-[220px] truncate" title="${escapeHtml(e.user_agent)}">${escapeHtml(e.user_agent)}</td>
+          </tr>`).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-6 text-center text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -503,8 +542,8 @@
           const body = { role, domains };
           if (password) body.password = password;
           const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || 'Błąd zapisu');
+          const data = await readJson(res);
+          if (!res.ok) throw new Error(errText(data, 'Błąd zapisu'));
           showAlert(`Zapisano użytkownika ${username}`);
         } else {
           const data = await api('/api/users', { username: document.getElementById('userName').value, password, role, domains });
@@ -519,8 +558,8 @@
       if (!confirm(`Usunąć konto ${username}?`)) return;
       try {
         const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd usuwania');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd usuwania'));
         showAlert(`Usunięto ${username}`);
         loadUsers();
       } catch (err) { showAlert(err.message, true); }
@@ -530,14 +569,29 @@
     function showAlert(msg, isError = false) {
       const el = document.getElementById('alert');
       el.textContent = msg;
-      el.className = `p-3.5 rounded-lg text-sm font-medium ${isError ? 'bg-red-950/80 text-red-200 border border-red-800' : 'bg-emerald-950/80 text-emerald-200 border border-emerald-800'}`;
+      el.className = `p-3.5 rounded-lg text-sm font-medium whitespace-pre-wrap break-words max-h-80 overflow-y-auto ${isError ? 'bg-red-950/80 text-red-200 border border-red-800' : 'bg-emerald-950/80 text-emerald-200 border border-emerald-800'}`;
       el.classList.remove('hidden');
+    }
+
+    // Full error text: FastAPI validation errors come as a list of objects.
+    function errText(data, fallback) {
+      const d = data && data.detail;
+      if (Array.isArray(d)) return d.map(e => `${(e.loc || []).filter(x => x !== 'body').join('.') || 'pole'}: ${e.msg}`).join('\n');
+      if (d && typeof d === 'object') return JSON.stringify(d);
+      return d || fallback;
+    }
+
+    // Parse a response even when the server returned HTML/text (e.g. 502 during restart).
+    async function readJson(res) {
+      const text = await res.text();
+      try { return JSON.parse(text); }
+      catch (_) { return { detail: `HTTP ${res.status} ${res.statusText}${text ? ':\n' + text.slice(0, 2000) : ''}` }; }
     }
 
     async function api(url, body) {
       const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Błąd żądania');
+      const data = await readJson(res);
+      if (!res.ok) throw new Error(errText(data, 'Błąd żądania'));
       return data;
     }
 
@@ -665,7 +719,7 @@
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
       if (view === 'settings') loadUpdates();
-      if (view === 'users') loadUsers();
+      if (view === 'users') { loadUsers(); loadLoginLog(); }
     }
 
     function openDomain(domain) {
@@ -691,7 +745,7 @@
       try {
         const res = await fetch('/api/server/stats');
         if (!res.ok) return;
-        const s = await res.json();
+        const s = await readJson(res);
         if (s.cpu_percent === undefined) return;
         document.getElementById('statCpu').textContent = `${s.cpu_percent}%`;
         document.getElementById('statCpuBadge').textContent = `${s.cpu_percent}%`;
@@ -712,7 +766,7 @@
       let list = [];
       try {
         const res = await fetch('/api/domains');
-        const data = await res.json();
+        const data = await readJson(res);
         list = data.domains || [];
       } catch (_) {}
       if (!list.length) {
@@ -736,8 +790,8 @@
     async function deleteDomain(domain) {
       try {
         const res = await fetch(`/api/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd usuwania');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd usuwania'));
         showAlert(`Usunięto domenę ${domain}`);
         loadDomains();
       } catch (err) { showAlert(err.message, true); }
@@ -764,8 +818,8 @@
       tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-6 text-center text-sm text-zinc-500">Ładowanie...</td></tr>`;
       try {
         const res = await fetch('/api/server/services');
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd pobierania usług');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd pobierania usług'));
         const btn = (svc, action, label, cls = 'bg-zinc-800 hover:bg-zinc-700') =>
           `<button onclick="serviceAction(${jsArg(svc)}, '${action}')" class="px-2.5 py-1 rounded ${cls} text-xs text-white">${label}</button>`;
         tbody.innerHTML = Object.entries(data.services || {}).map(([svc, info]) => {
@@ -812,8 +866,8 @@
     async function deleteDomainSSL() {
       try {
         const res = await fetch(`/api/domains/ssl/${encodeURIComponent(activeDomain)}`, { method: 'DELETE' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd'));
         showAlert(`Usunięto SSL dla ${activeDomain}`);
       } catch (err) { showAlert(err.message, true); }
     }
@@ -835,7 +889,7 @@
     async function loadDNSZone() {
       try {
         const res = await fetch(`/api/dns/${encodeURIComponent(activeDomain)}`);
-        const data = await res.json();
+        const data = await readJson(res);
         document.getElementById('dnsZonePreview').textContent = data.raw || 'Brak rekordów DNS dla tej domeny.';
       } catch (_) {}
     }
@@ -900,7 +954,7 @@
       const el = document.getElementById('firewallPreview');
       try {
         const res = await fetch('/api/server/firewall');
-        const data = await res.json();
+        const data = await readJson(res);
         el.textContent = `=== UFW ===\n${data.ufw}\n\n=== NASŁUCHUJĄCE PORTY (ss -tulpn) ===\n${data.listening}`;
       } catch (_) { el.textContent = 'Błąd pobierania portów.'; }
     }
@@ -919,7 +973,7 @@
       const el = document.getElementById('containersList');
       try {
         const res = await fetch('/api/containers');
-        const data = await res.json();
+        const data = await readJson(res);
         if (!data.containers || !data.containers.length) { el.textContent = data.note || 'Brak kontenerów Docker.'; return; }
         el.innerHTML = data.containers.map(c => `
           <div class="flex items-center justify-between py-2.5 border-b border-zinc-800">
@@ -963,8 +1017,8 @@
     async function editFileModal(path) {
       try {
         const res = await fetch(`/api/files/read?path=${encodeURIComponent(path)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd odczytu');
+        const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd odczytu'));
         document.getElementById('modalTitle').textContent = path;
         document.getElementById('modalBody').innerHTML = `
           <form onsubmit="saveFileEdit(event, ${jsArg(path)})" class="space-y-3">
@@ -991,8 +1045,8 @@
       const path = document.getElementById('filePathInput').value;
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
-        const data = await res.json();
-        if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${escapeHtml(data.detail)}</div>`; return; }
+        const data = await readJson(res);
+        if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${escapeHtml(errText(data, 'Błąd'))}</div>`; return; }
         if (!data.entries.length) { el.innerHTML = `<div class="py-4 text-zinc-500">Katalog jest pusty.</div>`; return; }
         el.innerHTML = data.entries.map(f => `
           <button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="w-full py-2.5 flex justify-between items-center text-left hover:bg-zinc-900/40 px-2 rounded transition">
@@ -1035,7 +1089,7 @@
       try {
         const src = document.getElementById('logSource').value;
         const res = await fetch(`/api/server/logs?source=${encodeURIComponent(src)}`);
-        const data = await res.json();
+        const data = await readJson(res);
         document.getElementById('logsPreview').textContent = data.content || 'Brak logów.';
       } catch (_) {}
     }
@@ -1044,7 +1098,7 @@
       const tbody = document.getElementById('updatesTableBody');
       try {
         const res = await fetch('/api/server/updates');
-        const data = await res.json();
+        const data = await readJson(res);
         if (data.checked_at) {
           document.getElementById('lastCheckedAt').textContent = `Ostatnia weryfikacja: ${data.checked_at}`;
         }
@@ -1115,7 +1169,7 @@
       try {
         const res = await fetch('/api/auth/me');
         if (!res.ok) { location.href = '/login'; return; }
-        me = await res.json();
+        me = await readJson(res);
       } catch (_) { return; }
       document.getElementById('meName').textContent = me.username;
       document.getElementById('meRole').textContent = me.role === 'admin' ? 'admin' : 'użytkownik';

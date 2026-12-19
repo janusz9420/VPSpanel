@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 import re
 
-from app.system import run_cmd, validate_safe_name
+from app.system import cmd_error, run_cmd, validate_safe_name
 
 CONTAINER_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
 
@@ -47,7 +47,7 @@ def container_action(payload: ContainerAction):
     cmd.append(container_id)
     res = run_cmd(cmd)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Docker"))
     return {"status": "ok", "container": payload.container_id, "action": payload.action}
 
 
@@ -71,7 +71,7 @@ def deploy_compose(payload: ComposeDeploy):
     compose_file.write_text(payload.yaml_content, encoding="utf-8")
     res = run_cmd(["docker", "compose", "-f", str(compose_file), "up", "-d"], timeout=300)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Docker"))
     return {"status": "deployed", "stack": payload.name, "path": str(compose_file)}
 
 
@@ -80,6 +80,6 @@ def install_docker():
     run_cmd(["apt-get", "update", "-y"])
     res = run_cmd(["apt-get", "install", "-y", "docker.io", "docker-compose-v2"], timeout=300)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Docker"))
     run_cmd(["systemctl", "enable", "--now", "docker"])
     return {"status": "installed"}

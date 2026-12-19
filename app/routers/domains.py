@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.system import run_cmd, validate_domain, validate_email, validate_identifier
+from app.system import cmd_error, run_cmd, validate_domain, validate_email, validate_identifier
 from app.users import allowed_domains, remove_domain_everywhere, require_admin, require_domain, require_own_prefix
 
 router = APIRouter(prefix="/api/domains", tags=["domains"])
@@ -122,7 +122,7 @@ def add_domain(payload: DomainCreate):
 
     res = run_cmd(["nginx", "-t"])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=f"Nginx config test failed: {res.stderr}")
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Test konfiguracji nginx nie przeszedł"))
 
     reload_res = run_cmd(["systemctl", "reload", "nginx"])
     ssl_res = run_cmd([
@@ -206,7 +206,7 @@ def install_app(payload: AppInstallRequest, request: Request):
 
     res = run_cmd(["bash", "-c", cmd], timeout=300)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "installed", "app": app_name, "domain": domain, "path": str(target_dir)}
 
 
@@ -235,13 +235,13 @@ def create_ftp_account(payload: FTPCreate, request: Request):
 
     res = run_cmd(["useradd", "-d", home_dir, "-s", "/usr/sbin/nologin", username])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
 
     if not payload.password or any(c in payload.password for c in ":\r\n"):
         raise HTTPException(status_code=400, detail="Hasło nie może być puste ani zawierać ':' lub nowych linii")
     pw_res = run_cmd(["chpasswd"], input_text=f"{username}:{payload.password}\n")
     if not pw_res.ok:
-        raise HTTPException(status_code=500, detail=pw_res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(pw_res, "Ustawianie hasła FTP"))
 
     return {"status": "created", "username": username, "domain": domain, "home": home_dir}
 
@@ -250,7 +250,7 @@ def create_ftp_account(payload: FTPCreate, request: Request):
 def install_nodejs():
     res = run_cmd(["bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y nodejs && npm install -g pm2"], timeout=300)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "installed", "runtime": "nodejs 20 LTS + pm2"}
 
 
@@ -264,7 +264,7 @@ def list_ssl():
 def renew_ssl():
     res = run_cmd(["certbot", "renew", "--non-interactive"])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "certbot"))
     return {"status": "renewed", "output": res.stdout}
 
 
@@ -277,7 +277,7 @@ def delete_ssl(domain: str, request: Request):
     require_domain(request, domain)
     res = run_cmd(["certbot", "delete", "--cert-name", domain, "--non-interactive"])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "certbot"))
     return {"status": "deleted", "domain": domain}
 
 
@@ -298,5 +298,5 @@ def issue_ssl(payload: SSLRequest, request: Request):
         "-m", email,
     ])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+        raise HTTPException(status_code=500, detail=cmd_error(res, "certbot"))
     return {"status": "ssl_issued", "domain": domain, "output": res.stdout}

@@ -42,8 +42,9 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username: document.getElementById('username').value, password: document.getElementById('password').value }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Błąd logowania');
+        let data = {};
+        try { data = await res.json(); } catch (_) { data = { detail: `HTTP ${res.status}` }; }
+        if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Błąd logowania');
         location.href = '/';
       } catch (ex) {
         err.textContent = ex.message;

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.system import run_cmd, validate_identifier
+from app.system import cmd_error, run_cmd, validate_identifier
 from app.users import require_own_prefix
 
 router = APIRouter(prefix="/api/databases", tags=["databases"])
@@ -48,11 +48,11 @@ def install_engine(payload: EngineInstall):
         run_cmd(["systemctl", "enable", "--now", "docker"])
         clone_res = run_cmd(["git", "clone", "--depth", "1", "https://github.com/supabase/supabase", "/opt/supabase"], timeout=300)
         if not clone_res.ok and "already exists" not in clone_res.stderr:
-            raise HTTPException(status_code=500, detail=clone_res.stderr)
+            raise HTTPException(status_code=500, detail=cmd_error(clone_res, "Pobieranie Supabase"))
         run_cmd(["cp", "/opt/supabase/docker/.env.example", "/opt/supabase/docker/.env"])
         up_res = run_cmd(["docker", "compose", "-f", "/opt/supabase/docker/docker-compose.yml", "up", "-d"], timeout=300)
         if not up_res.ok:
-            raise HTTPException(status_code=500, detail=up_res.stderr)
+            raise HTTPException(status_code=500, detail=cmd_error(up_res, "Uruchamianie Supabase"))
         return {"status": "installed", "engine": "supabase"}
 
     pkg = SUPPORTED_ENGINES[engine]["pkg"]
@@ -60,11 +60,11 @@ def install_engine(payload: EngineInstall):
 
     update_res = run_cmd(["apt-get", "update", "-y"])
     if not update_res.ok:
-        raise HTTPException(status_code=500, detail=update_res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(update_res, "apt-get update"))
 
     install_res = run_cmd(["apt-get", "install", "-y", pkg], timeout=300)
     if not install_res.ok:
-        raise HTTPException(status_code=500, detail=install_res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(install_res, f"Instalacja {pkg}"))
 
     run_cmd(["systemctl", "enable", "--now", service])
     return {"status": "installed", "engine": engine}
@@ -105,7 +105,7 @@ def create_database(payload: DatabaseCreate, request: Request):
             f"CREATE DATABASE {db_name} OWNER {username};"
         ])
         if not res.ok and not res_user.ok:
-            raise HTTPException(status_code=500, detail=res.stderr or res_user.stderr)
+            raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "mongodb":
         js = f"db.getSiblingDB('{db_name}').createUser({{user: '{username}', pwd: '{js_password}', roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
         res = run_cmd(["mongosh", "--eval", js])
@@ -119,12 +119,12 @@ def create_database(payload: DatabaseCreate, request: Request):
             f"CREATE DATABASE {db_name} OWNER {username};"
         ])
         if not res.ok and not res_user.ok:
-            raise HTTPException(status_code=500, detail=res.stderr or res_user.stderr)
+            raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "redis":
         res = run_cmd(["redis-cli", "ACL", "SETUSER", username, "on", f">{password}", "~*", "+@all"])
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
 
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res, f"Tworzenie bazy ({engine})"))
     return {"status": "created", "engine": engine, "database": db_name, "user": username}

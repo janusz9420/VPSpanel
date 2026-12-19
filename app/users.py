@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -21,6 +22,8 @@ from fastapi import HTTPException, Request
 CONFIG_DIR = Path(os.environ.get("PANEL_CONFIG_DIR", "/etc/vps-panel"))
 USERS_FILE = CONFIG_DIR / "users.json"
 CREDENTIALS_FILE = CONFIG_DIR / "credentials"
+LOGIN_LOG_FILE = CONFIG_DIR / "logins.jsonl"
+LOGIN_LOG_MAX = 5000
 
 USERNAME_RE = re.compile(r"^[a-z][a-z0-9_]{2,23}$")
 ROLES = ("admin", "user")
@@ -98,7 +101,13 @@ def get_user(username: str) -> Optional[dict]:
 
 
 def public_view(username: str, user: dict) -> dict:
-    return {"username": username, "role": user["role"], "domains": sorted(user.get("domains", []))}
+    return {
+        "username": username,
+        "role": user["role"],
+        "domains": sorted(user.get("domains", [])),
+        "last_login": user.get("last_login", ""),
+        "last_login_ip": user.get("last_login_ip", ""),
+    }
 
 
 def remove_domain_everywhere(domain: str) -> None:
@@ -110,6 +119,57 @@ def remove_domain_everywhere(domain: str) -> None:
             changed = True
     if changed:
         save_users(users)
+
+
+# ---------- login history ----------
+
+_log_lock = threading.Lock()
+
+
+def log_login(username: str, ip: str, ok: bool, reason: str, user_agent: str = "") -> None:
+    entry = {
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "username": username[:64],
+        "ip": ip,
+        "ok": ok,
+        "reason": reason,
+        "user_agent": user_agent[:200],
+    }
+    with _log_lock:
+        LOGIN_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        if not LOGIN_LOG_FILE.exists():
+            os.close(os.open(str(LOGIN_LOG_FILE), os.O_WRONLY | os.O_CREAT, 0o600))
+        with LOGIN_LOG_FILE.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        lines = LOGIN_LOG_FILE.read_text(encoding="utf-8").splitlines()
+        if len(lines) > LOGIN_LOG_MAX:
+            _write_private(LOGIN_LOG_FILE, "\n".join(lines[-LOGIN_LOG_MAX // 2:]) + "\n")
+    if ok:
+        with _lock:
+            users = json.loads(USERS_FILE.read_text(encoding="utf-8"))
+            if username in users:
+                users[username]["last_login"] = entry["time"]
+                users[username]["last_login_ip"] = ip
+                _write_private(USERS_FILE, json.dumps(users, indent=2))
+
+
+def read_login_log(limit: int = 200, failed_only: bool = False, username: str = "") -> List[dict]:
+    if not LOGIN_LOG_FILE.exists():
+        return []
+    out = []
+    for line in reversed(LOGIN_LOG_FILE.read_text(encoding="utf-8").splitlines()):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if failed_only and e.get("ok"):
+            continue
+        if username and e.get("username") != username:
+            continue
+        out.append(e)
+        if len(out) >= limit:
+            break
+    return out
 
 
 # ---------- request helpers used by routers ----------

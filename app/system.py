@@ -47,6 +47,16 @@ def validate_safe_name(name: str) -> str:
     return name
 
 
+def cmd_error(res: "CommandResult", label: str = "") -> str:
+    """Full, readable error text for a failed command (stderr + stdout + exit code)."""
+    parts = [p for p in (res.stderr, res.stdout) if p]
+    body = "\n".join(parts) or "brak komunikatu"
+    if len(body) > 4000:
+        body = "…" + body[-4000:]
+    head = f"{label}: " if label else ""
+    return f"{head}{body}\n(kod wyjścia: {res.returncode})"
+
+
 def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None) -> CommandResult:
     """Run a system command safely without shell=True."""
     try:

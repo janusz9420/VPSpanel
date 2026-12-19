@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.system import run_cmd, validate_safe_name
+from app.system import cmd_error, run_cmd, validate_safe_name
 
 router = APIRouter(prefix="/api/server", tags=["server"])
 
@@ -55,7 +55,7 @@ def control_service(payload: ServiceAction):
         raise HTTPException(status_code=400, detail="Unsupported action")
     res = run_cmd(["systemctl", payload.action, payload.service])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "ok", "service": payload.service, "action": payload.action}
 
 
@@ -78,7 +78,7 @@ def allow_port(payload: FirewallRule):
         raise HTTPException(status_code=400, detail="Protocol must be tcp or udp")
     res = run_cmd(["ufw", "allow", f"{payload.port}/{proto}"])
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "allowed", "port": payload.port, "protocol": proto}
 
 
@@ -95,7 +95,7 @@ def add_cron(payload: CronCreate):
     existing = current.stdout + "\n" if current.ok and current.stdout else ""
     res = run_cmd(["crontab", "-"], input_text=existing + line + "\n")
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "added", "cron": line}
 
 
@@ -113,7 +113,7 @@ def create_backup(payload: BackupCreate):
     archive = str(out_dir / f"{name}.tar.gz")
     res = run_cmd(["tar", "-czf", archive, "--", str(source)], timeout=900)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "created", "archive": archive}
 
 
@@ -247,7 +247,7 @@ def run_upgrade(payload: UpgradeRequest):
             raise HTTPException(status_code=400, detail=f"Niepoprawna nazwa pakietu: {pkg}")
         res = run_cmd(["apt-get", "install", "--only-upgrade", "-y", pkg], timeout=300)
     if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr)
+        raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "updated", "package": payload.package}
 
 
@@ -261,7 +261,7 @@ def update_panel_from_git():
     for label, cmd in steps:
         res = run_cmd(cmd, timeout=300)
         if not res.ok:
-            raise HTTPException(status_code=500, detail=f"Błąd ({label}): {res.stderr or res.stdout}")
+            raise HTTPException(status_code=500, detail=cmd_error(res, f"Błąd ({label})"))
     # Restart in the background: a blocking restart would kill this very
     # request half-way and report a bogus error to the browser.
     run_cmd(["systemctl", "restart", "--no-block", "vps-panel"])
