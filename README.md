@@ -9,6 +9,12 @@ Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
 - **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron**, **UFW** i usługi `systemd`.
 
 ## Instalacja na serwerze Linux (Ubuntu / Debian)
+Sklonuj repo i zainstaluj za pomocą komendy:
+```bash
+git clone https://github.com/janusz9420/VPSpanel.git && cd VPSpanel && chmod +x install.sh && ./install.sh
+```
+lub
+
 Skopiuj folder `linux-panel` na swój serwer (np. przez `scp` lub `git`) i uruchom jako `root`:
 
 ```bash
