@@ -17,6 +17,16 @@ curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh 
 
 Po zakończeniu skrypt automatycznie pobierze repozytorium do `/opt/vps-panel`, wygeneruje certyfikat SSL, uruchomi usługę `vps-panel` w `systemd` i wyświetli adres `https://<IP-TWOJEGO-SERWERA>:8080`.
 
+## Aktualizacja panelu (Auto-Update)
+Po instalacji każdą nową wersję z GitHuba możesz wgrać **bezpośrednio z poziomu panelu**:
+1. Wejdź w **System i Firewall**.
+2. Kliknij przycisk **Aktualizuj panel z GitHuba** — panel sam pobierze najnowszy kod, doinstaluje zależności i zrestartuje usługę `vps-panel`.
+
+Możesz też uruchomić aktualizację z terminala:
+```bash
+curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash
+```
+
 ## Otwarcie portu w zaporze (UFW)
 Jeśli port `8080` jest zablokowany przez zaporę:
 
