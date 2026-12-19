@@ -280,6 +280,39 @@ def create_ftp_user(domain: str, username: str, password: str, home_dir: str = "
     return home_dir
 
 
+@router.get("/{domain}/ftp")
+def list_ftp_accounts(domain: str, request: Request):
+    try:
+        domain = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
+    accounts = []
+    passwd = Path("/etc/passwd")
+    if passwd.exists():
+        for line in passwd.read_text(encoding="utf-8", errors="replace").splitlines():
+            parts = line.split(":")
+            if len(parts) >= 7:
+                uname, _, _, _, _, home, shell = parts[:7]
+                if shell == "/usr/sbin/nologin" and (home.endswith(f"/{domain}") or f"/htdocs/{domain}" in home):
+                    accounts.append({"username": uname, "home": home})
+    return {"domain": domain, "accounts": accounts}
+
+
+@router.delete("/{domain}/ftp/{username}")
+def delete_ftp_account(domain: str, username: str, request: Request):
+    try:
+        domain = validate_domain(domain)
+        username = validate_identifier(username)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
+    res = run_cmd(["userdel", username])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Usuwanie konta FTP"))
+    return {"status": "deleted", "username": username}
+
+
 @router.post("/ftp")
 def create_ftp_account(payload: FTPCreate, request: Request):
     try:

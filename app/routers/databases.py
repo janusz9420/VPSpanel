@@ -82,14 +82,15 @@ def install_engine(payload: EngineInstall):
 
 
 @router.post("/create")
-def create_database(payload: DatabaseCreate, request: Request):
+def create_database(payload: DatabaseCreate, request: Request = None):
     engine = payload.engine.strip().lower()
     try:
         db_name = validate_identifier(payload.db_name)
         username = validate_identifier(payload.username)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    require_own_prefix(request, db_name, username)
+    if request is not None:
+        require_own_prefix(request, db_name, username)
 
     if not payload.password or any(c in payload.password for c in "\r\n\x00"):
         raise HTTPException(status_code=400, detail="Password must not be empty or contain newlines")
@@ -141,9 +142,14 @@ def create_database(payload: DatabaseCreate, request: Request):
     return {"status": "created", "engine": engine, "database": db_name, "user": username}
 
 
-class MongoQuery(BaseModel):
-    db_name: str = "admin"
-    js_query: str = "db.getCollectionNames()"
+import json
+
+
+class MongoDocSave(BaseModel):
+    db_name: str
+    collection: str
+    doc_json: str
+    doc_id: str = ""
 
 
 @router.get("/mongodb/browse")
@@ -152,14 +158,64 @@ def mongo_browse():
     res = run_cmd(["mongosh", "--quiet", "--eval", js])
     if not res.ok:
         return {"databases": [], "error": res.stderr or "MongoDB nie odpowiada."}
-    return {"raw": res.stdout}
+    try:
+        dbs = json.loads(res.stdout)
+    except Exception:
+        dbs = []
+    return {"databases": dbs}
 
 
-@router.post("/mongodb/query")
-def mongo_query(payload: MongoQuery):
-    db_n = validate_identifier(payload.db_name) if payload.db_name else "admin"
-    js = f"EJSON.stringify({payload.js_query})"
+@router.get("/mongodb/collections")
+def mongo_collections(db_name: str):
+    db_n = validate_identifier(db_name)
+    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", "JSON.stringify(db.getCollectionNames())"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    try:
+        cols = json.loads(res.stdout)
+    except Exception:
+        cols = []
+    return {"collections": cols}
+
+
+@router.get("/mongodb/docs")
+def mongo_docs(db_name: str, collection: str):
+    db_n = validate_identifier(db_name)
+    col_n = validate_identifier(collection)
+    js = f"EJSON.stringify(db.getCollection('{col_n}').find().limit(50).toArray())"
     res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
-    return {"result": res.stdout}
+    try:
+        docs = json.loads(res.stdout)
+    except Exception:
+        docs = []
+    return {"docs": docs}
+
+
+@router.post("/mongodb/doc")
+def mongo_save_doc(payload: MongoDocSave):
+    db_n = validate_identifier(payload.db_name)
+    col_n = validate_identifier(payload.collection)
+    raw = payload.doc_json.strip()
+    if payload.doc_id:
+        did = payload.doc_id.strip()
+        js = f"const d = EJSON.parse({json.dumps(raw)}); delete d._id; db.getCollection('{col_n}').replaceOne({{_id: ObjectId('{did}')}}, d);"
+    else:
+        js = f"db.getCollection('{col_n}').insertOne(EJSON.parse({json.dumps(raw)}));"
+    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "saved"}
+
+
+@router.delete("/mongodb/doc")
+def mongo_delete_doc(db_name: str, collection: str, doc_id: str):
+    db_n = validate_identifier(db_name)
+    col_n = validate_identifier(collection)
+    did = doc_id.strip()
+    js = f"db.getCollection('{col_n}').deleteOne({{_id: ObjectId('{did}')}});"
+    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "deleted"}

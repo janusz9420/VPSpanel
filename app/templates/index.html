@@ -303,17 +303,17 @@
           </table>
         </div>
 
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
-          <div class="flex justify-between items-center">
-            <h3 class="text-sm font-semibold text-white">MongoDB Web Explorer</h3>
-            <button onclick="browseMongo()" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Lista baz MongoDB</button>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="text-sm font-semibold text-white">Przeglądarka MongoDB</h3>
+            <div class="flex gap-2">
+              <button onclick="browseMongo()" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Odśwież bazy</button>
+              <button onclick="openMongoDocModal()" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Dodaj dokument</button>
+            </div>
           </div>
-          <form onsubmit="runMongoQuery(event)" class="grid grid-cols-1 md:grid-cols-4 gap-2">
-            <input id="mongoDb" type="text" value="admin" placeholder="Baza (np. admin)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs text-white" />
-            <input id="mongoJs" type="text" value="db.getCollectionNames()" placeholder="Zapytanie (np. db.users.find().toArray())" class="md:col-span-2 px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white" />
-            <button type="submit" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Wykonaj</button>
-          </form>
-          <pre id="mongoOut" translate="no" class="p-3 rounded-lg bg-[#09090b] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-60">Gotowy do zapytań MongoDB.</pre>
+          <div id="mongoDbPills" class="flex flex-wrap gap-1.5 text-xs"></div>
+          <div id="mongoColPills" class="flex flex-wrap gap-1.5 text-xs"></div>
+          <div id="mongoDocsList" class="divide-y divide-zinc-800 text-xs">Kliknij „Odśwież bazy”, aby przeglądać kolekcje i dokumenty.</div>
         </div>
       </div>
 
@@ -562,6 +562,7 @@
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h2 class="text-sm font-medium text-zinc-400">Ustawienia serwera, wysyłka e-maili, Cron i aktualizacje</h2>
           <div class="flex gap-2">
+            <button onclick="openModal('adminEmail')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Skrzynka e-mail (Admin)</button>
             <button onclick="openModal('backup')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Utwórz kopię</button>
             <button onclick="openModal('cron')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj Cron</button>
           </div>
@@ -963,6 +964,14 @@
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz skrzynkę</button>
               </form>`
         },
+        adminEmail: {
+          t: 'Nowa skrzynka e-mail (Admin — dowolna domena)',
+          h: `<form onsubmit="createAdminEmail(event)" class="space-y-3">
+                <input id="adminMailAddr" type="email" placeholder="np. admin@twojadomena.pl" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="adminMailPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz skrzynkę</button>
+              </form>`
+        },
         ftp: {
           t: `Nowe konto FTP (${activeDomain})`,
           h: `<form onsubmit="createFTP(event)" class="space-y-3">
@@ -1052,6 +1061,8 @@
       switchDomainTab('overview', document.getElementById('dtabOverviewBtn'));
       loadSiteOverview();
       loadDNSZone();
+      loadDomainEmails();
+      loadDomainFtp();
     }
 
     let siteApps = null, sitePoll = null;
@@ -1767,6 +1778,43 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    async function loadDomainEmails() {
+      const el = document.getElementById('domainMailList');
+      if (!el || !activeDomain) return;
+      try {
+        const res = await fetch('/api/email');
+        const data = await res.json();
+        const list = (data.mailboxes || []).filter(m => m.endsWith('@' + activeDomain));
+        if (!list.length) { el.innerHTML = '<div class="text-sm text-zinc-400">Brak skrzynek. Kliknij „+ Utwórz skrzynkę”.</div>'; return; }
+        el.innerHTML = '<div class="divide-y divide-zinc-800">' + list.map(m => `
+          <div class="py-2.5 flex justify-between items-center">
+            <span class="text-sm text-white font-medium">${escapeHtml(m)}</span>
+            <button onclick="deleteEmail('${escapeHtml(m)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+          </div>`).join('') + '</div>';
+      } catch (_) {}
+    }
+
+    async function deleteEmail(addr) {
+      try {
+        const res = await fetch(`/api/email/${encodeURIComponent(addr)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Błąd usuwania');
+        showAlert(`Usunięto skrzynkę ${addr}`);
+        loadDomainEmails();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function createAdminEmail(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/email', {
+          email: document.getElementById('adminMailAddr').value.trim(),
+          password: document.getElementById('adminMailPass').value,
+        });
+        closeModal();
+        showAlert(`Utworzono skrzynkę ${data.email}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     async function createEmail(e) {
       e.preventDefault();
       try {
@@ -1774,6 +1822,32 @@
         const data = await api('/api/email', { email: `${user}@${activeDomain}`, password: document.getElementById('mailPass').value });
         closeModal();
         showAlert(`Utworzono skrzynkę ${data.email}`);
+        loadDomainEmails();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadDomainFtp() {
+      const el = document.getElementById('domainFtpList');
+      if (!el || !activeDomain) return;
+      try {
+        const res = await fetch(`/api/domains/${encodeURIComponent(activeDomain)}/ftp`);
+        const data = await res.json();
+        const list = data.accounts || [];
+        if (!list.length) { el.innerHTML = '<div class="text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>'; return; }
+        el.innerHTML = '<div class="divide-y divide-zinc-800">' + list.map(a => `
+          <div class="py-2.5 flex justify-between items-center">
+            <div><div class="text-sm text-white font-medium">${escapeHtml(a.username)}</div><div class="text-xs text-zinc-500">${escapeHtml(a.home)}</div></div>
+            <button onclick="deleteFTP('${escapeHtml(a.username)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+          </div>`).join('') + '</div>';
+      } catch (_) {}
+    }
+
+    async function deleteFTP(uname) {
+      try {
+        const res = await fetch(`/api/domains/${encodeURIComponent(activeDomain)}/ftp/${encodeURIComponent(uname)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Błąd usuwania');
+        showAlert(`Usunięto konto FTP ${uname}`);
+        loadDomainFtp();
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -1787,6 +1861,7 @@
         });
         closeModal();
         showAlert(`Utworzono konto FTP ${data.username}`);
+        loadDomainFtp();
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -1927,25 +2002,84 @@
       finally { btn.disabled = false; btn.textContent = 'Instaluj'; }
     }
 
+    let activeMongoDb = '', activeMongoCol = '', activeMongoDocs = [];
+
     async function browseMongo() {
-      const out = document.getElementById('mongoOut');
+      const box = document.getElementById('mongoDbPills');
+      document.getElementById('mongoColPills').innerHTML = '';
+      document.getElementById('mongoDocsList').textContent = 'Wybierz bazę danych powyżej.';
       try {
         const res = await fetch('/api/databases/mongodb/browse');
         const data = await res.json();
-        out.textContent = data.raw || data.error || 'Brak danych';
-      } catch (_) { out.textContent = 'Błąd połączenia z MongoDB.'; }
+        if (!data.databases || !data.databases.length) { box.innerHTML = `<span class="text-zinc-500">${escapeHtml(data.error || 'Brak baz MongoDB.')}</span>`; return; }
+        box.innerHTML = data.databases.map(d => `<button onclick="loadMongoCols('${escapeHtml(d)}')" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-white">${escapeHtml(d)}</button>`).join('');
+      } catch (_) { box.textContent = 'Błąd połączenia z MongoDB.'; }
     }
 
-    async function runMongoQuery(e) {
-      e.preventDefault();
-      const out = document.getElementById('mongoOut');
+    async function loadMongoCols(db) {
+      activeMongoDb = db; activeMongoCol = '';
+      const box = document.getElementById('mongoColPills');
+      document.getElementById('mongoDocsList').textContent = 'Wybierz kolekcję powyżej.';
       try {
-        const data = await api('/api/databases/mongodb/query', {
-          db_name: document.getElementById('mongoDb').value.trim() || 'admin',
-          js_query: document.getElementById('mongoJs').value.trim(),
-        });
-        out.textContent = data.result || 'OK';
-      } catch (err) { out.textContent = err.message; }
+        const res = await fetch(`/api/databases/mongodb/collections?db_name=${encodeURIComponent(db)}`);
+        const data = await res.json();
+        box.innerHTML = (data.collections || []).map(c => `<button onclick="loadMongoDocs('${escapeHtml(c)}')" class="px-2.5 py-1 rounded border border-zinc-700 hover:bg-zinc-800 text-zinc-200">${escapeHtml(c)}</button>`).join('') || '<span class="text-zinc-500">Brak kolekcji</span>';
+      } catch (_) {}
+    }
+
+    async function loadMongoDocs(col) {
+      activeMongoCol = col;
+      const list = document.getElementById('mongoDocsList');
+      try {
+        const res = await fetch(`/api/databases/mongodb/docs?db_name=${encodeURIComponent(activeMongoDb)}&collection=${encodeURIComponent(col)}`);
+        const data = await res.json();
+        activeMongoDocs = data.docs || [];
+        if (!activeMongoDocs.length) { list.innerHTML = '<div class="py-3 text-zinc-500">Kolekcja jest pusta.</div>'; return; }
+        list.innerHTML = activeMongoDocs.map((doc, idx) => {
+          const id = doc._id && doc._id.$oid ? doc._id.$oid : (doc._id || '');
+          return `
+            <div class="py-2.5 flex justify-between items-start gap-3">
+              <pre class="text-xs text-zinc-300 font-mono overflow-x-auto flex-1">${escapeHtml(JSON.stringify(doc, null, 2))}</pre>
+              <div class="flex gap-1.5 shrink-0">
+                <button onclick="openMongoDocModal(${idx})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Edytuj</button>
+                ${id ? `<button onclick="deleteMongoDoc('${escapeHtml(String(id))}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+      } catch (_) {}
+    }
+
+    function openMongoDocModal(idx = null) {
+      if (!activeMongoDb || !activeMongoCol) return showAlert('Najpierw wybierz bazę i kolekcję MongoDB', true);
+      const doc = idx !== null ? activeMongoDocs[idx] : {};
+      const id = doc && doc._id && doc._id.$oid ? doc._id.$oid : '';
+      document.getElementById('modalTitle').textContent = id ? `Edytuj dokument (${activeMongoCol})` : `Nowy dokument (${activeMongoCol})`;
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="saveMongoDoc(event, '${id}')" class="space-y-3">
+          <textarea id="mongoDocJson" rows="8" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white"></textarea>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zapisz dokument</button>
+        </form>`;
+      document.getElementById('mongoDocJson').value = JSON.stringify(doc, null, 2);
+      document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    async function saveMongoDoc(e, docId) {
+      e.preventDefault();
+      try {
+        await api('/api/databases/mongodb/doc', { db_name: activeMongoDb, collection: activeMongoCol, doc_json: document.getElementById('mongoDocJson').value, doc_id: docId });
+        closeModal();
+        showAlert('Zapisano dokument w MongoDB');
+        loadMongoDocs(activeMongoCol);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deleteMongoDoc(docId) {
+      try {
+        const res = await fetch(`/api/databases/mongodb/doc?db_name=${encodeURIComponent(activeMongoDb)}&collection=${encodeURIComponent(activeMongoCol)}&doc_id=${encodeURIComponent(docId)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Błąd usuwania');
+        showAlert('Usunięto dokument');
+        loadMongoDocs(activeMongoCol);
+      } catch (err) { showAlert(err.message, true); }
     }
 
     async function installEngine(engine) {

@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import run_cmd, validate_email
-from app.users import allowed_domains, require_domain
+from app.users import allowed_domains, current_user, require_domain
 
 router = APIRouter(prefix="/api/email", tags=["email"])
 
@@ -24,6 +24,9 @@ def list_mailboxes(request: Request):
         for line in VIRTUAL_MAILBOX_FILE.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
     ]
+    u = current_user(request)
+    if u and u.get("role") == "admin":
+        return {"mailboxes": lines}
     own = set(allowed_domains(request, [m.split("@", 1)[-1] for m in lines]))
     return {"mailboxes": [m for m in lines if m.split("@", 1)[-1] in own]}
 
@@ -36,7 +39,9 @@ def create_mailbox(payload: MailboxCreate, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
 
     user, domain = email.split("@", 1)
-    require_domain(request, domain)
+    u = current_user(request)
+    if not (u and u.get("role") == "admin"):
+        require_domain(request, domain)
     maildir = Path(f"/var/mail/vhosts/{domain}/{user}")
     maildir.mkdir(parents=True, exist_ok=True)
 
@@ -49,3 +54,24 @@ def create_mailbox(payload: MailboxCreate, request: Request):
     run_cmd(["postmap", str(VIRTUAL_MAILBOX_FILE)])
     run_cmd(["systemctl", "reload", "postfix"])
     return {"status": "created", "email": email, "maildir": str(maildir)}
+
+
+@router.delete("/{email_addr}")
+def delete_mailbox(email_addr: str, request: Request):
+    try:
+        email = validate_email(email_addr)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    _, domain = email.split("@", 1)
+    u = current_user(request)
+    if not (u and u.get("role") == "admin"):
+        require_domain(request, domain)
+    if VIRTUAL_MAILBOX_FILE.exists():
+        lines = [
+            line for line in VIRTUAL_MAILBOX_FILE.read_text(encoding="utf-8").splitlines()
+            if line.strip() and line.split()[0] != email
+        ]
+        VIRTUAL_MAILBOX_FILE.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+        run_cmd(["postmap", str(VIRTUAL_MAILBOX_FILE)])
+        run_cmd(["systemctl", "reload", "postfix"])
+    return {"status": "deleted", "email": email}
