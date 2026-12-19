@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VPS Panel — Server Management</title>
+  <title>VPS Panel — zarządzanie serwerem</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M16 6L6 11l10 5 10-5-10-5zM6 21l10 5 10-5M6 16l10 5 10-5' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -45,7 +45,7 @@
         </div>
         <div>
           <div class="font-semibold text-white text-sm leading-tight">VPS Panel</div>
-          <div class="text-[11px] text-zinc-500">Server Control</div>
+          <div class="text-[11px] text-zinc-500">Zarządzanie serwerem</div>
         </div>
       </div>
 
@@ -60,7 +60,7 @@
         </button>
         <button onclick="showView('appstore', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
-          App Store
+          Instalator aplikacji
         </button>
         <button onclick="showView('databases', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
@@ -118,7 +118,7 @@
         <h1 id="pageTitle" class="text-sm font-semibold text-white">Przegląd serwera</h1>
       </div>
       <div class="flex items-center gap-2">
-        <button onclick="toggleTheme()" id="themeBtn" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700">🌙 Dark</button>
+        <button onclick="toggleTheme()" id="themeBtn" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700">🌙 Ciemny</button>
       </div>
     </header>
 
@@ -243,35 +243,12 @@
       </div>
 
       <!-- VIEW: App Store -->
-      <div id="view-appstore" class="main-view hidden grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">MySQL</div><p class="text-xs text-zinc-400 mt-1">Relacyjna baza danych</p></div>
-          <button onclick="installEngine('mysql')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+      <div id="view-appstore" class="main-view hidden space-y-6">
+        <div class="flex justify-between items-center">
+          <p class="text-xs text-zinc-500">Instalacja jednym kliknięciem. Trwa zwykle 1–5 minut, status odświeża się sam.</p>
+          <button onclick="loadAppStore()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
         </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">MariaDB</div><p class="text-xs text-zinc-400 mt-1">Open-source fork MySQL</p></div>
-          <button onclick="installEngine('mariadb')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">PostgreSQL</div><p class="text-xs text-zinc-400 mt-1">Zaawansowana baza SQL</p></div>
-          <button onclick="installEngine('postgresql')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">Supabase (Self-Hosted)</div><p class="text-xs text-zinc-400 mt-1">Postgres + Auth + Studio (Docker)</p></div>
-          <button onclick="installEngine('supabase')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">Redis</div><p class="text-xs text-zinc-400 mt-1">Baza in-memory / cache</p></div>
-          <button onclick="installEngine('redis')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">MongoDB</div><p class="text-xs text-zinc-400 mt-1">Dokumentowa baza NoSQL</p></div>
-          <button onclick="installEngine('mongodb')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-          <div><div class="font-semibold text-white">Node.js 20 LTS + PM2</div><p class="text-xs text-zinc-400 mt-1">Środowisko JavaScript i menedżer procesów do aplikacji Node / Next.js</p></div>
-          <button onclick="installNodejs(this)" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
-        </div>
+        <div id="appStoreGroups" class="space-y-6"><div class="text-sm text-zinc-500">Ładowanie…</div></div>
       </div>
 
       <!-- VIEW: Databases (Table-first + Modal) -->
@@ -282,7 +259,7 @@
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
-            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Silnik</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Akcja</th></tr></thead>
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Silnik bazy danych</th><th class="px-6 py-3.5">Status</th></tr></thead>
             <tbody id="enginesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
@@ -758,7 +735,7 @@
         loadUsers();
       } catch (err) { showAlert(err.message, true); }
     }
-    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', backups: 'Kopie zapasowe', services: 'Usługi systemowe', firewall: 'Firewall', users: 'Użytkownicy', settings: 'Ustawienia i Aktualizacje' };
+    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'Instalator aplikacji', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', backups: 'Kopie zapasowe', services: 'Usługi systemowe', firewall: 'Firewall', users: 'Użytkownicy', settings: 'Ustawienia i Aktualizacje' };
 
     function showAlert(msg, isError = false) {
       const el = document.getElementById('alert');
@@ -910,6 +887,7 @@
       if (view === 'firewall') loadFirewall();
       if (view === 'settings') loadUpdates();
       if (view === 'backups') loadBackups();
+      if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
     }
 
@@ -988,15 +966,21 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
-    function loadEnginesTable() {
-      const engines = ['MySQL', 'MariaDB', 'PostgreSQL', 'Supabase', 'Redis', 'MongoDB'];
-      document.getElementById('enginesTableBody').innerHTML = engines.map(e => `
-        <tr class="hover:bg-zinc-900/50">
-          <td class="px-6 py-3.5 font-medium text-white">${e}</td>
-          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-zinc-800 text-zinc-300">Gotowy</span></td>
-          <td class="px-6 py-3.5 text-right"><button onclick="installEngine('${e.toLowerCase()}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Instaluj</button></td>
-        </tr>
-      `).join('');
+    async function loadEnginesTable() {
+      const tbody = document.getElementById('enginesTableBody');
+      try {
+        const res = await fetch('/api/appstore');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        const engines = d.components.filter(c => c.group === 'db' && c.id !== 'adminer');
+        const installed = engines.filter(c => c.installed);
+        tbody.innerHTML = (installed.length ? installed.map(c => `
+          <tr><td class="px-6 py-3.5 font-medium text-white">${escapeHtml(c.name)}</td>
+          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowany</span></td></tr>`).join('')
+          : '<tr><td colspan="2" class="px-6 py-5 text-sm text-zinc-500">Nie ma jeszcze żadnego silnika bazy danych.</td></tr>')
+          + `<tr><td colspan="2" class="px-6 py-3 text-xs text-zinc-500">Kolejne silniki (MySQL, PostgreSQL, MongoDB, Redis…) zainstalujesz w zakładce
+             <button onclick="showView('appstore', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Instalator aplikacji'))" class="underline text-zinc-300 hover:text-white">Instalator aplikacji</button>.</td></tr>`;
+      } catch (err) { tbody.innerHTML = `<tr><td colspan="2" class="px-6 py-4 text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`; }
     }
 
     function escapeHtml(v) {
@@ -1121,6 +1105,39 @@
         closeModal();
         showAlert(`Utworzono konto FTP ${data.username}`);
       } catch (err) { showAlert(err.message, true); }
+    }
+
+    let appStorePoll = null;
+    const APP_GROUPS = { db: 'Bazy danych i cache', dev: 'Języki i narzędzia', server: 'Serwer i bezpieczeństwo' };
+    async function loadAppStore() {
+      try {
+        const res = await fetch('/api/appstore');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        const installedNames = new Set(d.components.filter(c => c.installed).map(c => c.name));
+        document.getElementById('appStoreGroups').innerHTML = Object.entries(APP_GROUPS).map(([g, title]) => `
+          <div><h3 class="text-sm font-semibold text-white mb-3">${title}</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${d.components.filter(c => c.group === g).map(c => {
+            const blocked = !c.installed && c.conflicts.find(n => installedNames.has(n));
+            let action;
+            if (c.job === 'running') action = '<span class="px-2.5 py-1 rounded text-xs bg-sky-500/15 text-sky-400">Instalowanie…</span>';
+            else if (c.installed) action = '<span class="px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowane ✓</span>';
+            else if (blocked) action = `<span class="px-2.5 py-1 rounded text-xs bg-zinc-500/15 text-zinc-400">Niedostępne — jest ${escapeHtml(blocked)}</span>`;
+            else action = `<button onclick="installComponent(${jsArg(c.id)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>`;
+            const extra = c.job === 'error' ? `<div class="mt-2 text-[11px] text-red-400 whitespace-pre-wrap max-h-32 overflow-auto">${escapeHtml(c.error)}</div>`
+              : (c.notes.length ? `<div class="mt-2 text-[11px] text-zinc-400">${c.notes.map(escapeHtml).join('<br>')}</div>` : '');
+            return `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+              <div><div class="font-semibold text-white">${escapeHtml(c.name)}</div><p class="text-xs text-zinc-400 mt-1">${escapeHtml(c.desc)}</p>${extra}</div>
+              <div class="mt-4">${action}</div></div>`;
+          }).join('')}</div></div>`).join('');
+        clearTimeout(appStorePoll);
+        if (d.components.some(c => c.job === 'running')) appStorePoll = setTimeout(() => { if (!document.getElementById('view-appstore').classList.contains('hidden')) loadAppStore(); }, 4000);
+      } catch (err) { document.getElementById('appStoreGroups').innerHTML = `<div class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</div>`; }
+    }
+
+    async function installComponent(id) {
+      try { await api('/api/appstore/install', { id }); showAlert('Instalacja rozpoczęta…'); loadAppStore(); }
+      catch (err) { showAlert(err.message, true); }
     }
 
     async function installNodejs(btn) {
@@ -1945,12 +1962,12 @@
       const html = document.documentElement;
       const isDark = html.classList.toggle('dark');
       document.cookie = `theme=${isDark ? 'dark' : 'light'}; path=/; max-age=31536000`;
-      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Jasny' : '🌙 Ciemny';
     }
 
     (function initThemeBtn() {
       const isDark = document.documentElement.classList.contains('dark');
-      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Jasny' : '🌙 Ciemny';
     })();
 
     (async function init() {

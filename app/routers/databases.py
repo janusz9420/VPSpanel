@@ -55,6 +55,12 @@ def install_engine(payload: EngineInstall):
             raise HTTPException(status_code=500, detail=cmd_error(up_res, "Uruchamianie Supabase"))
         return {"status": "installed", "engine": "supabase"}
 
+    if engine in ("mysql", "mariadb"):
+        other = "mariadb-server" if engine == "mysql" else "mysql-server"
+        chk = run_cmd(["dpkg-query", "-W", "-f=${Status}", other])
+        if chk.ok and "install ok installed" in chk.stdout:
+            raise HTTPException(status_code=409, detail=f"Nie można zainstalować {engine} — na serwerze jest już {other}. MySQL i MariaDB się wykluczają.")
+
     pkg = SUPPORTED_ENGINES[engine]["pkg"]
     service = SUPPORTED_ENGINES[engine]["service"]
 

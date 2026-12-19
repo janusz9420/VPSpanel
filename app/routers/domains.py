@@ -243,6 +243,11 @@ def create_ftp_account(payload: FTPCreate, request: Request):
     if not pw_res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(pw_res, "Ustawianie hasła FTP"))
 
+    # give the FTP account write access to the site folder (ACL keeps other accounts working)
+    acl = run_cmd(["setfacl", "-R", "-m", f"u:{username}:rwX", "-m", f"d:u:{username}:rwX", home_dir])
+    if not acl.ok:
+        run_cmd(["chown", "-R", f"{username}:{username}", home_dir])
+
     return {"status": "created", "username": username, "domain": domain, "home": home_dir}
 
 

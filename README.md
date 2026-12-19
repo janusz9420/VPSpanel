@@ -1,12 +1,12 @@
-# VPS Panel — Server Control
+# VPS Panel — zarządzanie serwerem
 
 Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
 
 ## Funkcje
 - **Strony i Domeny**: izolowane konta hostingowe per domena, Full Autopilot (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) oraz automatyczny **SSL (Let's Encrypt)**.
-- **Bazy danych & App Store**: instalacja i zarządzanie **MySQL, MariaDB, PostgreSQL, Supabase (Self-Hosted), Redis, MongoDB**.
+- **Bazy danych**: instalacja i zarządzanie **MySQL, MariaDB, PostgreSQL, Supabase (Self-Hosted), Redis, MongoDB**.
 - **Strefy DNS, Poczta i FTP**: rekordy DNS w **Bind9**, skrzynki w **Postfix** oraz konta **FTP** przypisane do konkretnej domeny.
-- **App Store**: bazy danych oraz Node.js 20 LTS + PM2 jednym kliknięciem.
+- **Instalator aplikacji**: jednym kliknięciem MySQL/MariaDB (pilnuje, by nie instalować obu), PostgreSQL, MongoDB 8, Redis, Memcached, Adminer (port 8081), Node.js 20 + PM2, PHP z rozszerzeniami, Composer, Python, Git, serwer FTP (vsftpd), Fail2ban, Certbot.
 - **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron** i **UFW**.
 - **Usługi**: osobna zakładka do uruchamiania, zatrzymywania, restartu i autostartu usług `systemd` (nginx, bazy danych, postfix, bind9, docker, ssh, cron, ufw) z ich rzeczywistym statusem.
 
