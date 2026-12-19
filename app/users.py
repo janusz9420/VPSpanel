@@ -136,6 +136,7 @@ def public_view(username: str, user: dict) -> dict:
         "last_login": user.get("last_login", ""),
         "must_change_password": bool(user.get("must_change_password")),
         "last_login_ip": user.get("last_login_ip", ""),
+        "lang": user.get("lang"),
     }
 
 

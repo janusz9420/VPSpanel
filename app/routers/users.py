@@ -37,6 +37,10 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class LangIn(BaseModel):
+    lang: str
+
+
 class PasswordChange(BaseModel):
     current_password: str
     new_password: str
@@ -116,6 +120,17 @@ def logout():
 def me(request: Request):
     u = current_user(request)
     return public_view(u["username"], u)
+
+
+@router.post("/api/auth/lang")
+def set_own_language(payload: LangIn, request: Request):
+    if payload.lang not in ("pl", "en"):
+        raise HTTPException(status_code=400, detail="Język: pl lub en")
+    username = current_user(request)["username"]
+    users = load_users()
+    users[username]["lang"] = payload.lang
+    save_users(users)
+    return {"lang": payload.lang}
 
 
 @router.post("/api/auth/password")

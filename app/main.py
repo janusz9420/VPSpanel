@@ -1,6 +1,6 @@
 from pathlib import Path
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.auth import SessionAuthMiddleware
@@ -39,6 +39,18 @@ def _start_background_jobs():
     monitoring_core.start_alert_checker()
     backups_core.start_scheduler()
     quotas.start_checker()
+
+
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@app.get("/static/{name}")
+def static_file(name: str):
+    # only the two language files; served without login because the login page uses them too
+    if name not in ("i18n.js", "i18n-en.js"):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=404)
+    return FileResponse(STATIC_DIR / name, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/login", response_class=HTMLResponse)

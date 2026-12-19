@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VPS Panel — zarządzanie serwerem</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M16 6L6 11l10 5 10-5-10-5zM6 21l10 5 10-5M6 16l10 5 10-5' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <script src="/static/i18n-en.js"></script>
+  <script src="/static/i18n.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = { darkMode: 'class' };
@@ -118,6 +120,7 @@
         <h1 id="pageTitle" class="text-sm font-semibold text-white">Przegląd serwera</h1>
       </div>
       <div class="flex items-center gap-2">
+        <button onclick="toggleLang()" id="langBtn" title="Język / Language" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700" translate="no"></button>
         <button onclick="toggleTheme()" id="themeBtn" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700">🌙 Ciemny</button>
       </div>
     </header>
@@ -252,7 +255,7 @@
             <span class="text-sm font-medium text-white">Strefa DNS (Bind9)</span>
             <button onclick="openModal('dns')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj rekord</button>
           </div>
-          <pre id="dnsZonePreview" class="p-6 text-xs text-zinc-300 overflow-x-auto bg-[#09090b]"></pre>
+          <pre id="dnsZonePreview" translate="no" class="p-6 text-xs text-zinc-300 overflow-x-auto bg-[#09090b]"></pre>
         </div>
 
         <!-- Email -->
@@ -320,7 +323,7 @@
           <button onclick="loadFiles()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz</button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <div id="fileCrumbs" class="flex-1 flex flex-wrap items-center gap-1 text-xs text-zinc-400 font-mono"></div>
+          <div id="fileCrumbs" translate="no" class="flex-1 flex flex-wrap items-center gap-1 text-xs text-zinc-400 font-mono"></div>
           <button onclick="fileCreate(false)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Plik</button>
           <button onclick="fileCreate(true)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Folder</button>
           <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer">⬆ Wgraj pliki<input type="file" multiple class="hidden" onchange="fileUpload(this)" /></label>
@@ -449,7 +452,7 @@
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 rounded-xl px-5 py-3 text-xs text-zinc-400">
-              Serwer wysyłki e-maili (SMTP) ustawiasz w <button type="button" onclick="showView('settings', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Ustawienia'))" class="underline text-zinc-200 hover:text-white">Ustawienia → Wysyłka e-maili</button>.
+              Serwer wysyłki e-maili (SMTP) ustawiasz w <button type="button" onclick="goToView('settings')" class="underline text-zinc-200 hover:text-white">Ustawienia → Wysyłka e-maili</button>.
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -598,8 +601,8 @@
               <button onclick="testTemplate()" class="ml-auto px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij przykład na adres z testu</button>
             </div>
             <div class="rounded-lg border border-zinc-800 overflow-hidden">
-              <div class="px-4 py-2 bg-[#09090b] border-b border-zinc-800 text-xs text-zinc-400">Podgląd — temat: <span id="tplPrevSubject" class="text-white font-medium"></span></div>
-              <pre id="tplPrevBody" class="px-4 py-3 text-xs text-zinc-200 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto"></pre>
+              <div class="px-4 py-2 bg-[#09090b] border-b border-zinc-800 text-xs text-zinc-400">Podgląd — temat: <span id="tplPrevSubject" translate="no" class="text-white font-medium"></span></div>
+              <pre id="tplPrevBody" translate="no" class="px-4 py-3 text-xs text-zinc-200 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto"></pre>
             </div>
           </div>
         </div>
@@ -1060,7 +1063,7 @@
               <div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">Login</span><span class="font-mono text-xs text-white">${escapeHtml(rec.app_admin.user)}</span></div>
               <div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Hasło</span>
                 ${rec.app_admin.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : !rec.app_admin.password ? '<span class="text-[11px] text-zinc-500">ustawiasz przy pierwszym wejściu</span>' : `<span class="flex items-center gap-2"><span id="siteAppPass" data-pass="${escapeHtml(rec.app_admin.password)}" class="font-mono text-xs text-white">••••••••••••</span>
-                <button onclick="const e=document.getElementById('siteAppPass'); const show=this.textContent==='Pokaż'; e.textContent=show?e.dataset.pass:'••••••••••••'; this.textContent=show?'Ukryj':'Pokaż'" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
+                <button onclick="togglePassEl(this, 'siteAppPass')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
                 <button onclick="navigator.clipboard.writeText(document.getElementById('siteAppPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span>`}</div>
             </div>` : ''}
             ${(rec.notes || []).length ? `<ul class="mt-3 text-xs text-zinc-400 list-disc pl-5 space-y-1">${rec.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
@@ -1408,12 +1411,13 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
-    function toggleSitePass(btn) {
-      const el = document.getElementById('siteDbPass');
-      const shown = btn.textContent === 'Ukryj';
+    function togglePassEl(btn, id) {
+      const el = document.getElementById(id);
+      const shown = el.textContent !== '••••••••••••';
       el.textContent = shown ? '••••••••••••' : el.dataset.pass;
       btn.textContent = shown ? 'Pokaż' : 'Ukryj';
     }
+    function toggleSitePass(btn) { togglePassEl(btn, 'siteDbPass'); }
 
     async function refreshSiteUsage() {
       try { await api(`/api/sites/${encodeURIComponent(activeDomain)}/usage/refresh`, {}); } catch (_) {}
@@ -1591,7 +1595,7 @@
           <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowany</span></td></tr>`).join('')
           : '<tr><td colspan="2" class="px-6 py-5 text-sm text-zinc-500">Nie ma jeszcze żadnego silnika bazy danych.</td></tr>')
           + `<tr><td colspan="2" class="px-6 py-3 text-xs text-zinc-500">Kolejne silniki (MySQL, PostgreSQL, MongoDB, Redis…) zainstalujesz w zakładce
-             <button onclick="showView('appstore', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Instalator aplikacji'))" class="underline text-zinc-300 hover:text-white">Instalator aplikacji</button>.</td></tr>`;
+             <button onclick="goToView('appstore')" class="underline text-zinc-300 hover:text-white">Instalator aplikacji</button>.</td></tr>`;
       } catch (err) { tbody.innerHTML = `<tr><td colspan="2" class="px-6 py-4 text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`; }
     }
 
@@ -2118,7 +2122,7 @@
         const btn = 'px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white';
         el.innerHTML = data.entries.map(f => `
           <tr class="hover:bg-zinc-900/50">
-            <td class="px-5 py-2"><button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="text-left ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</button></td>
+            <td class="px-5 py-2" translate="no"><button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="text-left ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</button></td>
             <td class="px-3 py-2 text-right text-xs text-zinc-400 tabular-nums">${f.is_dir ? '' : fmtBytes(f.size)}</td>
             <td class="px-3 py-2 text-xs text-zinc-400">${escapeHtml(f.modified || '')}</td>
             <td class="px-3 py-2 text-xs text-zinc-500 font-mono">${escapeHtml(f.mode || '')} ${escapeHtml(f.owner || '')}</td>
@@ -2149,7 +2153,9 @@
         if (!res.ok) throw new Error(errText(d, 'Błąd'));
         bakData = d;
         const total = d.archives.reduce((a, x) => a + x.size, 0);
-        document.getElementById('bakInfo').textContent = `Katalog: ${d.root} · ${d.archives.length} archiwów, razem ${fmtBytes(total)}${d.disk ? ` · wolne miejsce na dysku: ${fmtBytes(d.disk.free)}` : ''}`;
+        const bakInfo = document.getElementById('bakInfo');
+        bakInfo.textContent = `Katalog: ${d.root} · ${d.archives.length} archiwów, razem ${fmtBytes(total)}`;
+        if (d.disk) bakInfo.append(Object.assign(document.createElement('span'), { textContent: ` · wolne miejsce na dysku: ${fmtBytes(d.disk.free)}` }));
         const jobs = document.getElementById('bakJobs');
         jobs.innerHTML = d.jobs.length ? d.jobs.map(j => {
           const what = [...j.sources.map(escapeHtml), j.include_databases ? '<span class="text-sky-400">wszystkie bazy danych</span>' : ''].filter(Boolean).join(', ');
@@ -2485,7 +2491,7 @@
         box.innerHTML = d.lines.map((l, i) => {
           let html = escapeHtml(l);
           if (rx) html = html.replace(new RegExp(escapeHtml(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark class="bg-amber-400/30 text-inherit rounded px-0.5">${m}</mark>`);
-          return `<div class="flex hover:bg-zinc-800/40 px-2"><span class="select-none w-12 shrink-0 text-right pr-3 text-zinc-600">${i + 1}</span><span class="whitespace-pre-wrap break-all ${logLineClass(l)}">${html}</span></div>`;
+          return `<div translate="no" class="flex hover:bg-zinc-800/40 px-2"><span class="select-none w-12 shrink-0 text-right pr-3 text-zinc-600">${i + 1}</span><span class="whitespace-pre-wrap break-all ${logLineClass(l)}">${html}</span></div>`;
         }).join('');
         if (stick || !logAutoTimer) box.scrollTop = box.scrollHeight;
       } catch (err) { box.innerHTML = `<div class="px-4 py-6 text-sm text-red-400 font-sans whitespace-pre-wrap">${escapeHtml(err.message)}</div>`; }
@@ -2659,12 +2665,20 @@
       document.getElementById('themeBtn').textContent = isDark ? '☀️ Jasny' : '🌙 Ciemny';
     })();
 
+    document.getElementById('langBtn').textContent = i18n.lang === 'en' ? '🇵🇱 PL' : '🇬🇧 EN';
+    async function toggleLang() {
+      const next = i18n.lang === 'en' ? 'pl' : 'en';
+      try { await api('/api/auth/lang', { lang: next }); } catch (_) {}
+      i18n.set(next);
+    }
+
     (async function init() {
       try {
         const res = await fetch('/api/auth/me');
         if (!res.ok) { location.href = '/login'; return; }
         me = await readJson(res);
       } catch (_) { return; }
+      if (me.lang && me.lang !== i18n.lang) { i18n.set(me.lang); return; }
       document.getElementById('meName').textContent = me.username;
       if (me.role !== 'admin') document.body.classList.add('role-user');
       if (me.must_change_password) { forcePasswordChange(); return; }
@@ -2672,7 +2686,7 @@
       if (me.role !== 'admin') {
         document.body.classList.add('role-user');
         document.getElementById('websitesHeading').textContent = 'Twoje strony i domeny';
-        showView('websites', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Strony i Domeny'));
+        goToView('websites');
       } else {
         loadStats();
         loadSummary();

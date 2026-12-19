@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Logowanie — VPS Panel</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2318181b'/%3E%3Cpath d='M16 6L6 11l10 5 10-5-10-5zM6 21l10 5 10-5M6 16l10 5 10-5' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <script src="/static/i18n-en.js"></script>
+  <script src="/static/i18n.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>body { font-family: 'Inter', system-ui, sans-serif; }</style>
@@ -28,6 +30,10 @@
       </label>
       <button id="submitBtn" type="submit" class="w-full py-2 rounded-lg bg-white hover:bg-zinc-200 text-sm font-semibold text-zinc-900">Zaloguj</button>
     </form>
+    <div class="mt-4 text-center text-xs text-zinc-500" translate="no">
+      <button type="button" onclick="i18n.set('pl')" class="hover:text-white">🇵🇱 Polski</button> ·
+      <button type="button" onclick="i18n.set('en')" class="hover:text-white">🇬🇧 English</button>
+    </div>
   </div>
   <script>
     document.getElementById('loginForm').addEventListener('submit', async (e) => {

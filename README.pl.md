@@ -13,6 +13,7 @@ Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI*
 - **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
 - **Kontenery, logi, system**: **Docker / Docker Compose**, przeglądarka logów i statystyki ataków, kopie zapasowe według harmonogramu, **Cron**, **UFW**, usługi `systemd`.
 - **Przegląd serwera**: CPU, RAM, dysk oraz liczniki stron, użytkowników, baz danych, skrzynek, kont FTP, aplikacji i kopii zapasowych.
+- **Polski i angielski**: przycisk PL / EN na górnym pasku przełącza język panelu; każde konto pamięta swój wybór. E-maile do klientów są w języku ich szablonów.
 
 ## Szybka instalacja (jedna linia)
 Uruchom na serwerze Ubuntu / Debian jako `root` (lub z `sudo`):

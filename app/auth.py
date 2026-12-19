@@ -22,7 +22,7 @@ MAX_FAILURES = 10
 LOCKOUT_SECONDS = 300
 _failures: dict = {}
 
-PUBLIC = {("GET", "/login"), ("POST", "/api/auth/login")}
+PUBLIC = {("GET", "/login"), ("POST", "/api/auth/login"), ("GET", "/static/i18n.js"), ("GET", "/static/i18n-en.js")}
 
 # What a non-admin ("user") account may call at all. Routers additionally
 # check that the domain in the request is assigned to that user.
@@ -31,6 +31,7 @@ USER_ALLOWED = [
     ("GET", r"/api/auth/me"),
     ("POST", r"/api/auth/logout"),
     ("POST", r"/api/auth/password"),
+    ("POST", r"/api/auth/lang"),
     ("GET", r"/api/domains"),
     ("POST", r"/api/domains/ssl"),
     ("DELETE", r"/api/domains/ssl/[^/]+"),
@@ -49,7 +50,7 @@ USER_ALLOWED = [
 USER_ALLOWED_RE = [(m, re.compile(f"^{p}$")) for m, p in USER_ALLOWED]
 
 # Until the initial password is changed, only these calls are allowed.
-MUST_CHANGE_ALLOWED = {("GET", "/"), ("GET", "/api/auth/me"), ("POST", "/api/auth/password"), ("POST", "/api/auth/logout")}
+MUST_CHANGE_ALLOWED = {("GET", "/"), ("GET", "/api/auth/me"), ("POST", "/api/auth/password"), ("POST", "/api/auth/logout"), ("POST", "/api/auth/lang")}
 
 
 def _secret() -> bytes:
