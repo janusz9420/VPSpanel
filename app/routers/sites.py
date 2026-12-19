@@ -53,7 +53,7 @@ def site_info(domain: str, request: Request):
                 rec["db"]["hidden"] = True
         if rec.get("app_admin"):
             rec["app_admin"] = dict(rec["app_admin"])
-            if me["role"] == "admin" and rec.get("owner") and rec["owner"] != me["username"]:
+            if me["role"] == "admin" and rec.get("owner") and rec["owner"] != me["username"] and rec["app_admin"].get("password"):
                 rec["app_admin"]["password"] = None
                 rec["app_admin"]["hidden"] = True
     return {

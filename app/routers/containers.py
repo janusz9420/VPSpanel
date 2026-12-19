@@ -77,9 +77,9 @@ def deploy_compose(payload: ComposeDeploy):
 
 @router.post("/install")
 def install_docker():
-    run_cmd(["apt-get", "update", "-y"])
-    res = run_cmd(["apt-get", "install", "-y", "docker.io", "docker-compose-v2"], timeout=300)
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=cmd_error(res, "Docker"))
-    run_cmd(["systemctl", "enable", "--now", "docker"])
+    from app.routers import appstore
+    try:
+        appstore.install("docker")
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     return {"status": "installed"}

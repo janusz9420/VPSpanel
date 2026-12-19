@@ -259,3 +259,93 @@ def install_nextcloud(domain: str, root: Path, db: dict, admin_email: str, notes
     notes.append("Pliki użytkowników Nextcloud są trzymane poza folderem strony i wliczają się do limitu dysku.")
     notes.append("Aplikacje na telefon i komputer: nextcloud.com/install — przy logowaniu podaj adres strony.")
     return {"url": url, "user": "admin", "password": admin_pass, "data_dir": str(data_dir), "cron_file": str(cron_file)}
+
+
+# ---------- n8n (automations, Docker container behind nginx) ----------
+N8N_BASE_PORT = 5678
+STACKS_DIR = Path("/opt/stacks")  # same place as the stacks deployed in the Docker tab
+
+
+def _free_port(start: int) -> int:
+    import socket as _s
+    used = set()
+    r = run_cmd(["ss", "-ltnH"])
+    for line in (r.stdout or "").splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[3].rsplit(":", 1)[-1].isdigit():
+            used.add(int(parts[3].rsplit(":", 1)[-1]))
+    port = start
+    while port in used:
+        port += 1
+    return port
+
+
+def n8n_compose(domain: str, port: int, scheme: str, key: str) -> str:
+    secure = "true" if scheme == "https" else "false"
+    return f"""# managed by VPS Panel — n8n for {domain}
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{port}:5678"
+    environment:
+      - N8N_HOST={domain}
+      - N8N_PORT=5678
+      - N8N_PROTOCOL={scheme}
+      - N8N_PROXY_HOPS=1
+      - WEBHOOK_URL={scheme}://{domain}/
+      - N8N_EDITOR_BASE_URL={scheme}://{domain}/
+      - N8N_SECURE_COOKIE={secure}
+      - N8N_ENCRYPTION_KEY={key}
+      - N8N_DEFAULT_LOCALE=pl
+      - GENERIC_TIMEZONE=Europe/Warsaw
+      - TZ=Europe/Warsaw
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_RUNNERS_ENABLED=true
+    volumes:
+      - ./data:/home/node/.n8n
+"""
+
+
+def install_n8n(domain: str, root: Path, notes: List[str], nginx_conf: Path) -> dict:
+    from app.routers import appstore
+    if not appstore.is_installed("docker"):
+        notes += appstore.install("docker")
+        notes.append("Zainstalowano Docker + Compose.")
+    stack = STACKS_DIR / f"n8n-{domain}"
+    (stack / "data").mkdir(parents=True, exist_ok=True)
+    run_cmd(["chown", "-R", "1000:1000", str(stack / "data")])  # the container runs as user "node" (uid 1000)
+    port = _free_port(N8N_BASE_PORT)
+    scheme = _scheme(nginx_conf)
+    compose = stack / "docker-compose.yml"
+    compose.write_text(n8n_compose(domain, port, scheme, secrets.token_hex(24)), encoding="utf-8")
+    r = run_cmd(["docker", "compose", "-f", str(compose), "up", "-d"], timeout=1800)
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, "Uruchamianie n8n (docker compose up)"))
+    ok = run_cmd(["bash", "-c", f"for i in $(seq 1 60); do curl -fs http://127.0.0.1:{port}/healthz >/dev/null && exit 0; sleep 2; done; exit 1"], timeout=200)
+    if not ok.ok:
+        notes.append(f"n8n jeszcze się uruchamia — jeśli strona nie działa za kilka minut, sprawdź: docker compose -f {compose} logs")
+
+    rules = f"""    client_max_body_size 64M;
+
+    location / {{
+        proxy_pass http://127.0.0.1:{port};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 3600s;
+    }}"""
+    swap_nginx_rules(nginx_conf, rules, "n8n")
+    for leftover in root.iterdir() if root.exists() else []:
+        if leftover.name == "index.html":
+            leftover.unlink()
+    notes.append("Ważne: wejdź na stronę od razu i utwórz konto właściciela — pierwsza osoba, która otworzy n8n, zostaje jego administratorem.")
+    notes.append("n8n działa w Dockerze, tylko lokalnie (port nie jest otwarty na świat), ruch przechodzi przez nginx z SSL.")
+    return {"url": f"{scheme}://{domain}/", "user": "(tworzysz przy pierwszym wejściu)", "password": "",
+            "data_dir": str(stack), "compose_file": str(compose), "port": port}

@@ -52,6 +52,9 @@ def delete_domain(domain: str, request: Request):
     quotas.set_ftp_block(site.get("ftp_user", ""), False)
     if site.get("cron_file"):
         Path(site["cron_file"]).unlink(missing_ok=True)
+    if site.get("compose_file") and Path(site["compose_file"]).exists():
+        # stop the app's container; its data folder stays (like other data folders) until removed by hand
+        run_cmd(["docker", "compose", "-f", site["compose_file"], "down"], timeout=300)
     siteapps.remove_site(domain)
     return {"status": "deleted", "domain": domain}
 

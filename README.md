@@ -7,8 +7,8 @@ A lightweight management panel for Linux servers (Ubuntu / Debian), built on **F
 ## Features
 - **Websites and domains**: a separate hosting account for every domain, automatic setup (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) and free **SSL (Let's Encrypt)**.
 - **Quick site for a client**: domain, panel account, database, FTP and an app in one step; the login details go to the client by e-mail only.
-- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo.
-- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, FTP server, Fail2ban, Certbot.
+- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations.
+- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server, Fail2ban, Certbot.
 - **Databases, DNS, mail, FTP**: MySQL/MariaDB/PostgreSQL databases, DNS zones in **Bind9**, mailboxes in **Postfix**, **FTP** accounts locked to the site's folder.
 - **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
 - **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
@@ -65,8 +65,11 @@ In a domain, the **Przegląd i aplikacje** tab shows used space (files, database
 | Nextcloud | file cloud | admin account ready; files in `nextcloud-data-<domain>` outside the web root |
 | MediaWiki | knowledge base | Polish, admin account ready |
 | Matomo | visitor statistics | setup wizard in the browser, then a tracking code for your sites |
+| n8n | automations (like Zapier / Make) | runs in Docker (installed by the panel), local only behind nginx with SSL; no MySQL; you create the owner account on first visit — do it right away |
 
-Data folders (Moodle, Nextcloud) count towards the site's disk limit.
+Data folders (Moodle, Nextcloud, n8n in `/opt/stacks/n8n-<domain>`) count towards the site's disk limit.
+
+Docker is installed once for the whole server; container apps such as n8n are attached to a specific domain through nginx. Container ports listen on localhost only, because Docker bypasses UFW rules.
 
 ## File manager
 The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in.

@@ -88,16 +88,17 @@ def run(cfg: dict) -> None:
 
         notes: List[str] = []
         if cfg["app"] in siteapps.APPS:
-            _step(domain, f"Instalacja {APP_LABELS[cfg['app']]} i bazy danych")
+            step_name = f"Instalacja {APP_LABELS[cfg['app']]}" + (" i bazy danych" if siteapps.APPS[cfg["app"]].get("db", True) else "")
+            _step(domain, step_name)
             rec = siteapps.install(cfg["app"], domain, root, f"{username}_", cfg["email"])
             db = rec["db"]
-            if not rec.get("app_admin"):
+            if not rec.get("app_admin") or not rec["app_admin"].get("password"):
                 values.update(aplikacja_admin_adres="konto administratora ustawisz przy pierwszym wejściu na stronę",
                               aplikacja_admin_login="—", aplikacja_admin_haslo="—")
             else:
                 values.update(aplikacja_admin_adres=rec["app_admin"]["url"], aplikacja_admin_login=rec["app_admin"]["user"],
                               aplikacja_admin_haslo=rec["app_admin"]["password"])
-            _step(domain, f"Instalacja {APP_LABELS[cfg['app']]} i bazy danych", "done", f"baza {db['name']}")
+            _step(domain, step_name, "done", f"baza {db['name']}" if db else "gotowe")
         elif cfg["db_engine"] != "none":
             _step(domain, "Tworzenie bazy danych")
             if cfg["db_engine"] == "postgresql":

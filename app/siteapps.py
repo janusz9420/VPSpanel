@@ -30,6 +30,7 @@ APPS: Dict[str, dict] = {
     "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
     "magento": {"name": "Magento", "kind": "Sklep", "desc": "Rozbudowany sklep dla większych firm. Wymaga min. 4 GB RAM — panel sam doinstaluje OpenSearch i Composer. Instalacja trwa 10–20 minut."},
     "moodle": {"name": "Moodle", "kind": "E-learning", "desc": "Platforma kursów online: lekcje, testy, oceny, uczniowie. Pliki kursów trzymane poza folderem strony."},
+    "n8n": {"name": "n8n", "kind": "Automatyzacje", "db": False, "desc": "Automatyzacje bez programowania (jak Zapier / Make): łączy maile, arkusze, sklepy, CRM i AI w przepływy. Działa w Dockerze — panel go doinstaluje."},
     "nextcloud": {"name": "Nextcloud", "kind": "Chmura na pliki", "desc": "Własny „Dysk Google”: pliki, zdjęcia, kalendarz i kontakty, aplikacje na telefon i komputer. Pliki trzymane poza folderem strony."},
     "mediawiki": {"name": "MediaWiki", "kind": "Baza wiedzy", "desc": "Silnik Wikipedii — firmowa baza wiedzy, instrukcje, dokumentacja. Instalowana po polsku, z gotowym kontem administratora."},
     "matomo": {"name": "Matomo", "kind": "Statystyki", "desc": "Statystyki odwiedzin stron (jak Google Analytics), dane zostają na Twoim serwerze. Kod śledzący wklejasz na inne strony."},
@@ -38,7 +39,7 @@ APPS: Dict[str, dict] = {
 
 _jobs: Dict[str, dict] = {}
 _lock = threading.Lock()
-_du_cache: Dict[str, tuple] = {}
+_du_cache: Dict[tuple, tuple] = {}
 
 
 # ---------- storage ----------
@@ -141,8 +142,10 @@ def site_dir(nginx_available: Path, domain: str, rec: Optional[dict] = None) -> 
 
 
 def usage(domain: str, root: Optional[Path], db_names: List[str], extra_dirs: Optional[List[str]] = None) -> dict:
-    """Disk usage of a site; cached for 2 minutes because du can be slow."""
-    key = domain
+    """Disk usage of a site; cached for 2 minutes because du can be slow.
+    The key includes the extra data folders, so a result measured before an app
+    added its data folder is never served afterwards."""
+    key = (domain, tuple(sorted(str(d) for d in (extra_dirs or []))), tuple(sorted(db_names)))
     cached = _du_cache.get(key)
     if cached and time.time() - cached[0] < 120:
         return cached[1]
@@ -157,7 +160,8 @@ def usage(domain: str, root: Optional[Path], db_names: List[str], extra_dirs: Op
 
 
 def forget_usage(domain: str) -> None:
-    _du_cache.pop(domain, None)
+    for key in [k for k in list(_du_cache) if k[0] == domain]:
+        _du_cache.pop(key, None)
 
 
 def _ensure_php() -> None:
@@ -340,15 +344,22 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
     if app == "magento":
         from app import magento
         magento.check_requirements()  # fail fast, before creating anything
-    _ensure_php()
-    _ensure_mysql(notes)
-    db = _create_db(domain, prefix, app)
+    if APPS[app].get("db", True):
+        _ensure_php()
+        _ensure_mysql(notes)
+        db = _create_db(domain, prefix, app)
+    else:
+        db = None
 
     if app == "magento":
         from app import magento
         from app.routers import appstore, domains
         app_admin = magento.install(domain, root, db, admin_email or f"admin@{domain}", notes,
                                     domains.NGINX_AVAILABLE / domain, appstore._php_sock())
+    elif app == "n8n":
+        from app import moreapps
+        from app.routers import domains
+        app_admin = moreapps.install_n8n(domain, root, notes, domains.NGINX_AVAILABLE / domain)
     elif app in ("nextcloud", "mediawiki"):
         from app import moreapps
         from app.routers import appstore, domains
@@ -371,6 +382,8 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
     elif app == "magento":
         wizard = "Sklep jest gotowy. Panel administracyjny sklepu: adres, login i hasło poniżej."
+    elif app == "n8n":
+        wizard = "n8n działa. Otwórz stronę i od razu utwórz konto właściciela (e-mail i hasło) — kto pierwszy wejdzie, ten zostaje administratorem."
     elif app == "nextcloud":
         wizard = "Nextcloud jest gotowy. Zaloguj się jako administrator danymi poniżej i dodaj konta użytkowników."
     elif app == "mediawiki":
@@ -389,9 +402,11 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         "root": str(root), "db": db, "wizard": wizard, "notes": notes,
     }
     if app_admin:
-        for extra in ("data_dir", "cron_file", "version"):
+        for extra in ("data_dir", "cron_file", "version", "compose_file", "port"):
             if extra in app_admin:
                 record[extra] = app_admin.pop(extra)
+        if not app_admin.get("password"):
+            app_admin.pop("password", None)
         record["app_admin"] = app_admin
     _save_site(domain, record)
     forget_usage(domain)  # again: a status poll during the install may have cached usage without the data folder

@@ -43,9 +43,14 @@ def install_engine(payload: EngineInstall):
         raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
 
     if engine == "supabase":
-        run_cmd(["apt-get", "update", "-y"])
-        run_cmd(["apt-get", "install", "-y", "docker.io", "docker-compose-v2", "git"], timeout=300)
-        run_cmd(["systemctl", "enable", "--now", "docker"])
+        from app.routers import appstore
+        try:
+            if not appstore.is_installed("docker"):
+                appstore.install("docker")
+            if not appstore.is_installed("git"):
+                appstore.install("git")
+        except RuntimeError as e:
+            raise HTTPException(status_code=500, detail=str(e))
         clone_res = run_cmd(["git", "clone", "--depth", "1", "https://github.com/supabase/supabase", "/opt/supabase"], timeout=300)
         if not clone_res.ok and "already exists" not in clone_res.stderr:
             raise HTTPException(status_code=500, detail=cmd_error(clone_res, "Pobieranie Supabase"))

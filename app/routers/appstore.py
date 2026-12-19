@@ -59,6 +59,28 @@ echo "OpenSearch nie odpowiada na porcie 9200 po 3 minutach (sprawdź: journalct
 
 NODE_SCRIPT = "set -e; curl -fsSL https://deb.nodesource.com/setup_20.x | bash -; apt-get install -y nodejs; npm install -g pm2"
 
+# Docker from the official repository (works on Debian and every Ubuntu); "docker compose"
+# comes from the plugin package, the distro package or, as a last resort, the release binary
+DOCKER_SCRIPT = r"""
+set -e
+if ! command -v docker >/dev/null 2>&1; then
+  curl -fsSL https://get.docker.com -o /tmp/get-docker.sh
+  sh /tmp/get-docker.sh
+  rm -f /tmp/get-docker.sh
+fi
+systemctl enable --now docker
+if ! docker compose version >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y docker-compose-plugin || apt-get install -y docker-compose-v2 || {
+    arch=$(uname -m)
+    mkdir -p /usr/local/lib/docker/cli-plugins
+    curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$arch" -o /usr/local/lib/docker/cli-plugins/docker-compose
+    chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+  }
+fi
+docker compose version
+"""
+
 COMPONENTS: Dict[str, dict] = {
     # databases & cache
     "mysql": {"name": "MySQL", "group": "db", "desc": "Najpopularniejsza baza SQL (WordPress, Laravel)", "pkg": "mysql-server", "service": "mysql", "conflicts": ["mariadb"]},
@@ -78,6 +100,7 @@ COMPONENTS: Dict[str, dict] = {
     "git": {"name": "Git", "group": "dev", "desc": "Pobieranie i wdrażanie kodu z repozytoriów", "pkg": "git"},
     # server & security
     "vsftpd": {"name": "Serwer FTP (vsftpd)", "group": "server", "desc": "Potrzebny, żeby konta FTP z panelu działały", "pkg": "vsftpd", "extra": ["acl"], "service": "vsftpd", "special": "vsftpd"},
+    "docker": {"name": "Docker + Compose", "group": "server", "desc": "Kontenery — potrzebne do automatyzacji n8n, Supabase i własnych stosów", "detect_cmd": ["docker", "compose", "version"], "service": "docker", "script": DOCKER_SCRIPT},
     "fail2ban": {"name": "Fail2ban", "group": "server", "desc": "Automatycznie banuje IP atakujące SSH", "pkg": "fail2ban", "service": "fail2ban", "special": "fail2ban"},
     "certbot": {"name": "Certbot (Let's Encrypt)", "group": "server", "desc": "Darmowe certyfikaty SSL dla stron", "pkg": "certbot", "extra": ["python3-certbot-nginx"]},
 }
@@ -90,6 +113,8 @@ def is_installed(cid: str) -> bool:
     c = COMPONENTS[cid]
     if c.get("special") == "adminer":
         return (ADMINER_DIR / "index.php").exists()
+    if "detect_cmd" in c:
+        return shutil.which(c["detect_cmd"][0]) is not None and run_cmd(c["detect_cmd"]).ok
     if "detect" in c:
         return shutil.which(c["detect"]) is not None
     res = run_cmd(["dpkg-query", "-W", "-f=${Status}", c["pkg"]])

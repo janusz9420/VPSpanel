@@ -7,8 +7,8 @@ Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI*
 ## Funkcje
 - **Strony i domeny**: osobne konto hostingowe dla każdej domeny, automatyczna konfiguracja (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) i darmowy **SSL (Let's Encrypt)**.
 - **Szybka strona dla klienta**: domena, konto w panelu, baza, FTP i aplikacja w jednym kroku; dane dostępowe idą tylko e-mailem do klienta.
-- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo.
-- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, serwer FTP, Fail2ban, Certbot.
+- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**.
+- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP, Fail2ban, Certbot.
 - **Bazy danych, DNS, poczta, FTP**: bazy MySQL/MariaDB/PostgreSQL, strefy DNS w **Bind9**, skrzynki w **Postfix**, konta **FTP** zamknięte w folderze strony.
 - **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
 - **Kontenery, logi, system**: **Docker / Docker Compose**, przeglądarka logów i statystyki ataków, kopie zapasowe według harmonogramu, **Cron**, **UFW**, usługi `systemd`.
@@ -65,8 +65,11 @@ W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki,
 | Nextcloud | chmura na pliki | gotowe konto administratora; pliki w `nextcloud-data-<domena>` poza stroną |
 | MediaWiki | baza wiedzy | po polsku, gotowe konto administratora |
 | Matomo | statystyki odwiedzin | kreator w przeglądarce, potem kod śledzący na stronę |
+| n8n | automatyzacje (jak Zapier / Make) | działa w Dockerze (panel go doinstaluje), tylko lokalnie za nginx z SSL; bez bazy MySQL; konto właściciela zakładasz przy pierwszym wejściu — zrób to od razu |
 
-Foldery z danymi (Moodle, Nextcloud) wliczają się do limitu dysku strony.
+Foldery z danymi (Moodle, Nextcloud, n8n w `/opt/stacks/n8n-<domena>`) wliczają się do limitu dysku strony.
+
+Docker instaluje się na całym serwerze (raz), a aplikacje w kontenerach — jak n8n — są przypinane do konkretnej domeny przez nginx. Porty kontenerów są otwarte tylko lokalnie, bo Docker omija reguły UFW.
 
 ## Menedżer plików
 Zakładka **Pliki** (tylko administrator): przeglądanie folderów, edycja plików tekstowych do 2 MB (Ctrl+S zapisuje), tworzenie plików i folderów, zmiana nazwy, usuwanie, wgrywanie (do 512 MB) i pobieranie. Foldery systemowe, pliki panelu i dane baz są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.

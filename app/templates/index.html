@@ -1001,7 +1001,7 @@
     }
 
     let siteApps = null, sitePoll = null;
-    const APP_ICON_BG = { 'Sklep': 'bg-violet-500/15 text-violet-400', 'E-learning': 'bg-emerald-500/15 text-emerald-400', 'Chmura na pliki': 'bg-amber-500/15 text-amber-400', 'Baza wiedzy': 'bg-sky-500/15 text-sky-400', 'Statystyki': 'bg-rose-500/15 text-rose-400', 'Strona / blog': 'bg-sky-500/15 text-sky-400', 'Strona / CMS': 'bg-sky-500/15 text-sky-400' };
+    const APP_ICON_BG = { 'Sklep': 'bg-violet-500/15 text-violet-400', 'E-learning': 'bg-emerald-500/15 text-emerald-400', 'Chmura na pliki': 'bg-amber-500/15 text-amber-400', 'Baza wiedzy': 'bg-sky-500/15 text-sky-400', 'Statystyki': 'bg-rose-500/15 text-rose-400', 'Automatyzacje': 'bg-fuchsia-500/15 text-fuchsia-400', 'Strona / blog': 'bg-sky-500/15 text-sky-400', 'Strona / CMS': 'bg-sky-500/15 text-sky-400' };
 
     async function loadSiteOverview() {
       const domain = activeDomain;
@@ -1048,18 +1048,18 @@
               <p class="text-xs text-zinc-400 mt-1">${escapeHtml(rec.wizard)}</p></div>
               <a href="http://${escapeHtml(domain)}/" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Otwórz stronę ↗</a>
             </div>
-            <div class="mt-4 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
+            ${db.name ? `<div class="mt-4 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
               ${[['Serwer bazy', db.host], ['Nazwa bazy', db.name], ['Użytkownik bazy', db.user]].map(([k, v]) => `<div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">${k}</span><span class="font-mono text-xs text-white">${escapeHtml(v)}</span></div>`).join('')}
               <div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Hasło bazy</span>
                 ${db.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : `<span class="flex items-center gap-2"><span id="siteDbPass" data-pass="${escapeHtml(db.password)}" class="font-mono text-xs text-white">••••••••••••</span>
                 <button onclick="toggleSitePass(this)" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
                 <button onclick="navigator.clipboard.writeText(document.getElementById('siteDbPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span>`}</div>
-            </div>
+            </div>` : ''}
             ${rec.app_admin ? `<div class="mt-3 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
               <div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">Panel administracyjny</span><a href="${escapeHtml(rec.app_admin.url)}" target="_blank" rel="noopener" class="font-mono text-xs text-sky-400 hover:underline">${escapeHtml(rec.app_admin.url)}</a></div>
               <div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">Login</span><span class="font-mono text-xs text-white">${escapeHtml(rec.app_admin.user)}</span></div>
               <div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Hasło</span>
-                ${rec.app_admin.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : `<span class="flex items-center gap-2"><span id="siteAppPass" data-pass="${escapeHtml(rec.app_admin.password)}" class="font-mono text-xs text-white">••••••••••••</span>
+                ${rec.app_admin.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : !rec.app_admin.password ? '<span class="text-[11px] text-zinc-500">ustawiasz przy pierwszym wejściu</span>' : `<span class="flex items-center gap-2"><span id="siteAppPass" data-pass="${escapeHtml(rec.app_admin.password)}" class="font-mono text-xs text-white">••••••••••••</span>
                 <button onclick="const e=document.getElementById('siteAppPass'); const show=this.textContent==='Pokaż'; e.textContent=show?e.dataset.pass:'••••••••••••'; this.textContent=show?'Ukryj':'Pokaż'" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
                 <button onclick="navigator.clipboard.writeText(document.getElementById('siteAppPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span>`}</div>
             </div>` : ''}
@@ -1298,9 +1298,11 @@
     }
     function qsAppChanged() {
       const app = document.getElementById('qsApp').value, db = document.getElementById('qsDb');
-      const needsMysql = !['static', 'php'].includes(app);
+      const noDb = (wizDefaults.no_db_apps || []).includes(app);
+      const needsMysql = !noDb && !['static', 'php'].includes(app);
       if (needsMysql) db.value = 'mysql';
-      [...db.options].forEach(o => { o.disabled = needsMysql && o.value !== 'mysql'; });
+      if (noDb) db.value = 'none';
+      [...db.options].forEach(o => { o.disabled = (needsMysql && o.value !== 'mysql') || (noDb && o.value !== 'none'); });
       if (app === 'static' && db.value === 'mysql') db.value = 'none';
       qsSliders();
     }
@@ -1420,7 +1422,7 @@
     }
 
     async function installSiteApp(domain, app, name) {
-      if (!confirm(`Zainstalować ${name} na ${domain}?\n\nPanel utworzy nową bazę danych i wgra pliki do folderu strony.`)) return;
+      if (!confirm(`Zainstalować ${name} na ${domain}?\n\nPanel przygotuje wszystko, czego aplikacja potrzebuje (pliki, baza danych, konfiguracja serwera).`)) return;
       try {
         await api(`/api/sites/${encodeURIComponent(domain)}/install`, { app });
         showAlert(`Instalowanie ${name} na ${domain}…`);
