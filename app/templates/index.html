@@ -541,7 +541,8 @@
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <div>
               <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
-              <div id="lastCheckedAt" class="text-[11px] text-zinc-500 mt-0.5">Ostatnia weryfikacja: --</div>
+              <div class="flex items-center gap-2 mt-0.5"><span id="lastCheckedAt" class="text-[11px] text-zinc-500">Ostatnia weryfikacja: --</span>
+                <button id="forceCheckBtn" onclick="forceCheckUpdates()" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] text-white disabled:opacity-60">↻ Wymuś sprawdzenie</button></div>
             </div>
             <div class="flex gap-2 items-center">
               <span id="panelUpdateStatus" class="px-2.5 py-1 rounded text-xs bg-zinc-800 text-zinc-400">Sprawdzanie...</span>
@@ -1867,11 +1868,22 @@
       } catch (err) { tbody.innerHTML = `<tr><td colspan="3" class="px-5 py-5 text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`; }
     }
 
-    async function loadUpdates() {
+    async function forceCheckUpdates() {
+      const btn = document.getElementById('forceCheckBtn');
+      btn.disabled = true; btn.textContent = 'Sprawdzanie… (apt + GitHub)';
+      try {
+        await loadUpdates(true);
+        showAlert('Sprawdzono wersje oprogramowania i panelu.');
+      } catch (err) { showAlert(err.message, true); }
+      finally { btn.disabled = false; btn.textContent = '↻ Wymuś sprawdzenie'; }
+    }
+
+    async function loadUpdates(throwErrors = false) {
       const tbody = document.getElementById('updatesTableBody');
       try {
         const res = await fetch('/api/server/updates');
         const data = await readJson(res);
+        if (!res.ok) throw new Error(errText(data, 'Błąd sprawdzania aktualizacji'));
         if (data.checked_at) {
           document.getElementById('lastCheckedAt').textContent = `Ostatnia weryfikacja: ${data.checked_at}`;
         }
@@ -1892,20 +1904,23 @@
           let actionHtml = '<span class="px-2 py-0.5 rounded text-xs bg-zinc-800 text-zinc-400">Brak</span>';
           if (info.installed && info.has_update) {
             anyUpdate = true;
-            actionHtml = `<button onclick="upgradePkg('${info.pkg}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj (${info.latest})</button>`;
+            actionHtml = `<button onclick="upgradePkg(${jsArg(info.pkg)})" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj (${escapeHtml(info.latest)})</button>`;
           } else if (info.installed) {
             actionHtml = '<span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Aktualna</span>';
           }
           return `
             <tr class="hover:bg-zinc-900/50">
-              <td class="px-6 py-3 font-medium text-white">${k}</td>
-              <td class="px-6 py-3 text-xs text-zinc-400">${info.version}</td>
+              <td class="px-6 py-3 font-medium text-white">${escapeHtml(k)}</td>
+              <td class="px-6 py-3 text-xs text-zinc-400">${escapeHtml(info.version)}</td>
               <td class="px-6 py-3 text-right">${actionHtml}</td>
             </tr>
           `;
         }).join('');
         document.getElementById('upgradeAllBtn').classList.toggle('hidden', !anyUpdate);
-      } catch (_) {}
+      } catch (err) {
+        if (throwErrors) throw err;
+        document.getElementById('lastCheckedAt').textContent = `Błąd sprawdzania: ${err.message}`;
+      }
     }
 
     async function upgradePkg(pkg) {
