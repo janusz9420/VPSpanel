@@ -352,6 +352,12 @@ def start_upgrade(payload: InstallIn, request: Request):
     return {"status": "started", "packages": pkgs}
 
 
+@router.get("/adminer")
+def adminer_status(request: Request):
+    require_admin(request)
+    return {"installed": is_installed("adminer"), "port": ADMINER_PORT}
+
+
 @router.post("/install")
 def start_install(payload: InstallIn, request: Request):
     require_admin(request)

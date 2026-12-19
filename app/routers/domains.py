@@ -25,14 +25,28 @@ class SSLRequest(BaseModel):
     email: str = ""
 
 
+def site_names() -> list:
+    """Websites the panel manages: nginx site files named like a domain. Skips the panel's
+    own helper sites (vps-panel-*, e.g. Adminer), 'default' and other programs' *.conf files."""
+    if not NGINX_AVAILABLE.exists():
+        return []
+    out = []
+    for p in NGINX_AVAILABLE.iterdir():
+        if not p.is_file() or p.name == "default" or p.name.startswith("vps-panel-") or p.name.endswith(".conf"):
+            continue
+        try:
+            validate_domain(p.name)
+        except ValueError:
+            continue
+        out.append(p.name)
+    return sorted(out)
+
+
 @router.get("")
 def list_domains(request: Request):
     if not NGINX_AVAILABLE.exists():
         return {"domains": [], "note": "Nginx sites-available directory not found (Linux only)."}
-    domains = [
-        p.name for p in NGINX_AVAILABLE.iterdir()
-        if p.is_file() and p.name != "default"
-    ]
+    domains = site_names()
     return {"domains": sorted(allowed_domains(request, domains))}
 
 

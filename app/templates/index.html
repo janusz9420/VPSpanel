@@ -291,7 +291,10 @@
       <div id="view-databases" class="main-view hidden space-y-4">
         <div class="flex justify-between items-center">
           <h2 class="text-sm font-medium text-zinc-400">Wszystkie bazy danych</h2>
+          <div class="flex gap-2">
+          <a id="adminerLink" href="#" target="_blank" rel="noopener" title="Przeglądanie i edycja baz w przeglądarce" class="hidden px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Adminer ↗</a>
           <button onclick="openModal('db')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz bazę</button>
+          </div>
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
@@ -554,7 +557,7 @@
         <form onsubmit="saveBaseDomain(event)" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
           <div>
             <h3 class="text-sm font-semibold text-white">Domena serwera (adresy dla klientów bez domeny)</h3>
-            <p class="text-xs text-zinc-500 mt-1">Klient bez własnej domeny dostanie adres w rodzaju <span class="font-mono text-zinc-300">kowalski.<span class="bdExample">klienci.mojafirma.pl</span></span>. Wybierz domenę (albo subdomenę), którą masz, i w jej DNS dodaj jeden rekord typu <b>A</b>: nazwa <span class="font-mono text-zinc-300">*.<span class="bdExample">klienci.mojafirma.pl</span></span> → adres IP tego serwera. Certyfikat SSL każdy adres dostaje osobno, jak zwykła domena.</p>
+            <p class="text-xs text-zinc-500 mt-1">Klient bez własnej domeny dostanie adres z identyfikatorem konta, np. <span class="font-mono text-zinc-300">k7m2xq.<span class="bdExample">klienci.mojafirma.pl</span></span>. Wybierz domenę (albo subdomenę), którą masz, i w jej DNS dodaj jeden rekord typu <b>A</b>: nazwa <span class="font-mono text-zinc-300">*.<span class="bdExample">klienci.mojafirma.pl</span></span> → adres IP tego serwera. Certyfikat SSL każdy adres dostaje osobno, jak zwykła domena.</p>
           </div>
           <div class="flex flex-wrap gap-2">
             <input id="baseDomainInput" placeholder="np. klienci.mojafirma.pl" oninput="document.querySelectorAll('.bdExample').forEach(e => e.textContent = this.value.trim() || 'klienci.mojafirma.pl')" class="flex-1 min-w-[220px] px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
@@ -1012,7 +1015,7 @@
       }
       if (view === 'websites') loadDomains();
       if (view === 'overview') { loadSummary(); loadOsTile(); }
-      if (view === 'databases') loadEnginesTable();
+      if (view === 'databases') { loadEnginesTable(); loadAdminerLink(); }
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
       if (view === 'logs') { const t = currentLogTab; switchLogTab(t, document.querySelector(`.ltab-btn[onclick*="'${t}'"]`)); }
@@ -1235,12 +1238,12 @@
               <span class="block text-xs text-zinc-400">Adres strony</span>
               <div class="mt-1 flex items-stretch gap-2">
                 <div class="flex-1 flex items-stretch rounded-lg border border-zinc-700 bg-[#09090b] overflow-hidden">
-                  <input id="qsSub" placeholder="np. piekarnia-kowalski" oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9-]/g,''); qsDomainChanged()" class="flex-1 min-w-0 px-3 py-2 bg-transparent text-sm text-white outline-none" />
+                  <input id="qsSub" placeholder="np. k7m2xq" oninput="this.value=this.value.toLowerCase().replace(/[^a-z0-9-]/g,''); qsDomainChanged()" class="flex-1 min-w-0 px-3 py-2 bg-transparent text-sm text-white outline-none" />
                   <span class="px-3 py-2 text-sm text-zinc-400 bg-zinc-900 border-l border-zinc-700 whitespace-nowrap">.${escapeHtml(d.base_domain || '')}</span>
                 </div>
                 <button type="button" onclick="qsGenerateSub()" class="px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white whitespace-nowrap">Wygeneruj</button>
               </div>
-              <p class="mt-1 text-[11px] text-zinc-500">„Wygeneruj” tworzy nazwę z e-maila klienta (albo loginu istniejącego klienta).</p>
+              <p class="mt-1 text-[11px] text-zinc-500">„Wygeneruj” losuje identyfikator konta — będzie też loginem klienta do panelu. Możesz go zmienić.</p>
             </div>
             ${d.base_domain ? '' : '<p class="text-[11px] text-zinc-500">Adresy bez domeny włączysz w Ustawieniach → Domena serwera.</p>'}
           </div>
@@ -1308,12 +1311,8 @@
     }
 
     async function qsGenerateSub() {
-      const email = document.getElementById('qsEmail');
-      const ex = document.getElementById('qsExistingUser');
-      const existing = (document.querySelector('input[name="qsOwner"]:checked') || {}).value === 'existing';
-      const hint = existing && ex ? ex.value : (email && email.value) || '';
       try {
-        const r = await fetch(`/api/provision/subdomain-suggestion?hint=${encodeURIComponent(hint)}`);
+        const r = await fetch('/api/provision/subdomain-suggestion');
         const d = await readJson(r);
         if (!r.ok) throw new Error(errText(d, 'Błąd'));
         document.getElementById('qsSub').value = d.label;
@@ -1760,6 +1759,15 @@
 
     let appStorePoll = null;
     const APP_GROUPS = { db: 'Bazy danych i cache', dev: 'Języki i narzędzia', server: 'Serwer i bezpieczeństwo' };
+    async function loadAdminerLink() {
+      const a = document.getElementById('adminerLink');
+      try {
+        const d = await readJson(await fetch('/api/appstore/adminer'));
+        a.href = `https://${location.hostname}:${d.port}/`;
+        a.classList.toggle('hidden', !d.installed);
+      } catch (_) { a.classList.add('hidden'); }
+    }
+
     let appStoreTab = 'sites', appStoreCache = null;
     async function loadAppStore(useCache = false) {
       try {
@@ -1789,7 +1797,8 @@
             if (c.job === 'running') action = '<span class="px-2.5 py-1 rounded text-xs bg-sky-500/15 text-sky-400">Instalowanie…</span>';
             else if (c.installed && upd.length) action = `<span class="px-2.5 py-1 rounded text-xs bg-amber-500/15 text-amber-400">Dostępna aktualizacja</span>
               <button onclick="upgradeComponent(${jsArg(c.id)}, ${jsArg(c.name)})" class="ml-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Aktualizuj</button>`;
-            else if (c.installed) action = '<span class="px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowane ✓</span>';
+            else if (c.installed) action = '<span class="px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowane ✓</span>'
+              + (c.id === 'adminer' ? `<a href="https://${location.hostname}:8081/" target="_blank" rel="noopener" class="ml-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz ↗</a>` : '');
             else if (blocked) action = `<span class="px-2.5 py-1 rounded text-xs bg-zinc-500/15 text-zinc-400">Niedostępne — jest ${escapeHtml(blocked)}</span>`;
             else action = `<button onclick="installComponent(${jsArg(c.id)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>`;
             const extra = c.job === 'error' ? `<div class="mt-2 text-[11px] text-red-400 whitespace-pre-wrap max-h-32 overflow-auto">${escapeHtml(c.error)}</div>`

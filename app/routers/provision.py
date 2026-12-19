@@ -71,12 +71,13 @@ def check_base_domain(request: Request):
 
 
 @router.get("/subdomain-suggestion")
-def subdomain_suggestion(request: Request, hint: str = ""):
+def subdomain_suggestion(request: Request):
     require_admin(request)
     if not hosting.base_domain():
         raise HTTPException(status_code=400, detail="Najpierw ustaw domenę serwera w Ustawieniach")
     taken = {p.name for p in domains.NGINX_AVAILABLE.iterdir()} if domains.NGINX_AVAILABLE.exists() else set()
-    label = hosting.suggest_label(hint, taken)
+    from app.users import load_users
+    label = hosting.new_account_id(taken, set(load_users()))
     return {"label": label, "domain": f"{label}.{hosting.base_domain()}"}
 
 

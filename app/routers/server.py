@@ -372,8 +372,7 @@ def get_summary():
     from app.routers import appstore, domains, email
     from app.users import load_users
 
-    sites = [p.name for p in domains.NGINX_AVAILABLE.iterdir() if p.is_file() and p.name != "default"] \
-        if domains.NGINX_AVAILABLE.exists() else []
+    sites = domains.site_names()
     users = list(load_users().values())
     mailboxes = []
     if email.VIRTUAL_MAILBOX_FILE.exists():

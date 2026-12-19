@@ -61,14 +61,20 @@ def make_domain(label: str) -> str:
     return f"{label}.{base}"
 
 
-def suggest_label(hint: str, taken) -> str:
-    base = slug(hint) or "strona"
-    name = base
-    i = 2
-    while f"{name}.{base_domain()}" in taken:
-        name = f"{base}-{i}"
-        i += 1
-    return name
+# no 0/o, 1/l/i: the ID is read out and typed by people
+ID_FIRST = "abcdefghjkmnpqrstuvwxyz"
+ID_REST = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
+def new_account_id(taken_domains, taken_users=()) -> str:
+    """Random account ID like 'k7m2xq': used as the client's address label and panel login.
+    Random rather than a counter, so nobody can walk through other clients' sites by number."""
+    base = base_domain()
+    for _ in range(1000):
+        name = secrets.choice(ID_FIRST) + "".join(secrets.choice(ID_REST) for _ in range(5))
+        if f"{name}.{base}" not in taken_domains and name not in taken_users:
+            return name
+    raise RuntimeError("Nie udało się wylosować wolnego identyfikatora")
 
 
 def _local_ips() -> List[str]:
