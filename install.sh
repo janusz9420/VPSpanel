@@ -2,25 +2,32 @@
 set -euo pipefail
 
 if [[ $EUID -ne 0 ]]; then
-  echo "Uruchom instalator jako root: sudo ./install.sh"
+  echo "Uruchom instalator jako root: sudo bash"
   exit 1
 fi
 
 INSTALL_DIR="/opt/vps-panel"
+REPO_URL="https://github.com/janusz9420/VPSpanel.git"
 
 echo "[1/4] Instalacja pakietów systemowych..."
 apt-get update -y
 apt-get install -y python3 python3-venv python3-pip nginx certbot python3-certbot-nginx postfix bind9 ufw curl git openssl
 
-echo "[2/4] Kopiowanie plików panelu do ${INSTALL_DIR}..."
-mkdir -p "${INSTALL_DIR}"
-cp -r app requirements.txt vps-panel.service "${INSTALL_DIR}/"
+echo "[2/4] Pobieranie / aktualizacja plików panelu w ${INSTALL_DIR}..."
+if [[ -d "${INSTALL_DIR}/.git" ]]; then
+  git -C "${INSTALL_DIR}" fetch origin
+  git -C "${INSTALL_DIR}" reset --hard origin/main
+else
+  rm -rf "${INSTALL_DIR}"
+  git clone "${REPO_URL}" "${INSTALL_DIR}"
+fi
 
-echo "[3/4] Konfiguracja środowiska Python i certyfikatu SSL..."
+echo "[3/4] Konfiguracja środowiska Python..."
 python3 -m venv "${INSTALL_DIR}/.venv"
 "${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip
 "${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/requirements.txt"
 
+echo "[4/4] Generowanie certyfikatu SSL i uruchamianie usługi..."
 mkdir -p "${INSTALL_DIR}/certs"
 SERVER_IP=$(hostname -I | awk '{print $1}')
 openssl req -x509 -newkey rsa:2048 -nodes \
@@ -29,10 +36,10 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -days 3650 \
   -subj "/CN=${SERVER_IP}"
 
-echo "[4/4] Konfiguracja usługi systemd (vps-panel)..."
 cp "${INSTALL_DIR}/vps-panel.service" /etc/systemd/system/vps-panel.service
 systemctl daemon-reload
 systemctl enable --now vps-panel
+systemctl restart vps-panel
 
 if command -v ufw >/dev/null 2>&1; then
   ufw allow 8080/tcp || true
