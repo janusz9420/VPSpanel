@@ -1,0 +1,111 @@
+from pathlib import Path
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.system import run_cmd
+
+router = APIRouter(prefix="/api/server", tags=["server"])
+
+MANAGED_SERVICES = ["nginx", "mysql", "mariadb", "postgresql", "redis-server", "mongod", "postfix", "bind9"]
+
+
+class ServiceAction(BaseModel):
+    service: str
+    action: str = "restart"
+
+
+class FirewallRule(BaseModel):
+    port: int
+    protocol: str = "tcp"
+
+
+class CronCreate(BaseModel):
+    schedule: str
+    command: str
+
+
+class BackupCreate(BaseModel):
+    source_path: str
+    name: str
+
+
+@router.get("/services")
+def list_services():
+    result = {}
+    for svc in MANAGED_SERVICES:
+        res = run_cmd(["systemctl", "is-active", svc])
+        result[svc] = res.stdout if res.ok else "inactive"
+    return {"services": result}
+
+
+@router.post("/services")
+def control_service(payload: ServiceAction):
+    if payload.service not in MANAGED_SERVICES:
+        raise HTTPException(status_code=400, detail="Unsupported service")
+    if payload.action not in ("start", "stop", "restart", "reload"):
+        raise HTTPException(status_code=400, detail="Unsupported action")
+    res = run_cmd(["systemctl", payload.action, payload.service])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "ok", "service": payload.service, "action": payload.action}
+
+
+@router.post("/firewall/allow")
+def allow_port(payload: FirewallRule):
+    if not (1 <= payload.port <= 65535):
+        raise HTTPException(status_code=400, detail="Invalid port")
+    proto = payload.protocol.lower()
+    if proto not in ("tcp", "udp"):
+        raise HTTPException(status_code=400, detail="Protocol must be tcp or udp")
+    res = run_cmd(["ufw", "allow", f"{payload.port}/{proto}"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "allowed", "port": payload.port, "protocol": proto}
+
+
+@router.post("/cron")
+def add_cron(payload: CronCreate):
+    line = f"{payload.schedule.strip()} {payload.command.strip()}"
+    res = run_cmd(["bash", "-c", f'(crontab -l 2>/dev/null; echo "{line}") | crontab -'])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "added", "cron": line}
+
+
+@router.post("/backups")
+def create_backup(payload: BackupCreate):
+    out_dir = "/var/backups/linux-panel"
+    archive = f"{out_dir}/{payload.name.strip()}.tar.gz"
+    res = run_cmd(["bash", "-c", f"mkdir -p {out_dir} && tar -czf {archive} {payload.source_path.strip()}"], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "created", "archive": archive}
+
+
+@router.get("/logs")
+def get_logs(source: str = "nginx_error", lines: int = 50):
+    log_map = {
+        "nginx_error": "/var/log/nginx/error.log",
+        "nginx_access": "/var/log/nginx/access.log",
+        "syslog": "/var/log/syslog",
+        "mail": "/var/log/mail.log",
+    }
+    if source not in log_map:
+        raise HTTPException(status_code=400, detail="Unsupported log source")
+    p = Path(log_map[source])
+    if not p.exists():
+        return {"source": source, "content": f"Brak pliku logów: {p}"}
+    content = "\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    return {"source": source, "content": content}
+
+
+@router.get("/stats")
+def get_stats():
+    uptime = run_cmd(["uptime", "-p"])
+    df = run_cmd(["df", "-h", "/"])
+    free = run_cmd(["free", "-m"])
+    return {
+        "uptime": uptime.stdout or "N/A",
+        "disk": df.stdout or "N/A",
+        "memory": free.stdout or "N/A",
+    }

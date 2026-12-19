@@ -1,0 +1,254 @@
+from pathlib import Path
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.system import run_cmd, validate_domain, validate_email, validate_identifier
+
+router = APIRouter(prefix="/api/domains", tags=["domains"])
+
+NGINX_AVAILABLE = Path("/etc/nginx/sites-available")
+NGINX_ENABLED = Path("/etc/nginx/sites-enabled")
+
+
+class DomainCreate(BaseModel):
+    domain: str
+    root_path: str = ""
+    runtime: str = "static"  # static, php, nodejs
+    node_port: int = 3000
+
+
+class SSLRequest(BaseModel):
+    domain: str
+    email: str = ""
+
+
+@router.get("")
+def list_domains():
+    if not NGINX_AVAILABLE.exists():
+        return {"domains": [], "note": "Nginx sites-available directory not found (Linux only)."}
+    domains = [
+        p.name for p in NGINX_AVAILABLE.iterdir()
+        if p.is_file() and p.name != "default"
+    ]
+    return {"domains": sorted(domains)}
+
+
+@router.post("")
+def add_domain(payload: DomainCreate):
+    try:
+        domain = validate_domain(payload.domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    site_user = domain.replace(".", "_").replace("-", "_")[:24]
+    run_cmd(["useradd", "-m", "-s", "/bin/bash", site_user])
+
+    root = payload.root_path.strip() or f"/home/{site_user}/htdocs/{domain}"
+    Path(root).mkdir(parents=True, exist_ok=True)
+
+    index_file = Path(root) / "index.html"
+    if not index_file.exists():
+        index_file.write_text(f"<h1>{domain} is live!</h1>\n", encoding="utf-8")
+
+    if payload.runtime == "nodejs":
+        location_block = f"""    location / {{
+        proxy_pass http://127.0.0.1:{payload.node_port};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }}"""
+    else:
+        location_block = """    location / {
+        try_files $uri $uri/ =404;
+    }"""
+
+    config = f"""server {{
+    listen 80;
+    server_name {domain} www.{domain};
+    root {root};
+    index index.html index.htm index.php;
+
+{location_block}
+}}
+"""
+    NGINX_AVAILABLE.mkdir(parents=True, exist_ok=True)
+    NGINX_ENABLED.mkdir(parents=True, exist_ok=True)
+
+    conf_path = NGINX_AVAILABLE / domain
+    conf_path.write_text(config, encoding="utf-8")
+
+    enabled_path = NGINX_ENABLED / domain
+    if not enabled_path.exists():
+        enabled_path.symlink_to(conf_path)
+
+    res = run_cmd(["nginx", "-t"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=f"Nginx config test failed: {res.stderr}")
+
+    reload_res = run_cmd(["systemctl", "reload", "nginx"])
+    ssl_res = run_cmd([
+        "certbot", "--nginx",
+        "-d", domain,
+        "--non-interactive",
+        "--agree-tos",
+        "-m", f"admin@{domain}",
+    ])
+    return {
+        "status": "created",
+        "domain": domain,
+        "user": site_user,
+        "root": root,
+        "runtime": payload.runtime,
+        "reloaded": reload_res.ok,
+        "ssl": "issued" if ssl_res.ok else "pending (check DNS)",
+    }
+
+
+class AppInstallRequest(BaseModel):
+    domain: str
+    app: str  # wordpress, joomla, laravel, nextjs
+
+
+class AutoSetupRequest(BaseModel):
+    domain: str
+    preset: str = "wordpress"  # wordpress, nodejs, static
+
+
+@router.post("/auto-setup")
+def auto_setup(payload: AutoSetupRequest):
+    """Fully automated 1-click setup: hosting + SSL + app."""
+    try:
+        domain = validate_domain(payload.domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    preset = payload.preset.strip().lower()
+    if preset in ("nodejs", "nextjs"):
+        runtime = "nodejs"
+    elif preset in ("wordpress", "joomla", "laravel", "php"):
+        runtime = "php"
+    else:
+        runtime = "static"
+
+    res = add_domain(DomainCreate(domain=domain, runtime=runtime))
+
+    if preset in ("wordpress", "joomla", "laravel", "nextjs"):
+        install_app(AppInstallRequest(domain=domain, app=preset))
+    elif preset == "nodejs":
+        install_nodejs()
+
+    return {"status": "ready", "domain": domain, "preset": preset, "ssl": res.get("ssl")}
+
+
+@router.post("/apps/install")
+def install_app(payload: AppInstallRequest):
+    try:
+        domain = validate_domain(payload.domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    app_name = payload.app.strip().lower()
+    site_user = domain.replace(".", "_").replace("-", "_")[:24]
+    target_dir = Path(f"/home/{site_user}/htdocs/{domain}")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    if app_name == "wordpress":
+        cmd = f"curl -sL https://wordpress.org/latest.tar.gz | tar -xz --strip-components=1 -C {target_dir}"
+    elif app_name == "joomla":
+        cmd = f"curl -sL https://downloads.joomla.org/cms/joomla5/5-1-0/Joomla_5-1-0-Stable-Full_Package.tar.gz | tar -xz -C {target_dir}"
+    elif app_name == "laravel":
+        cmd = f"composer create-project --prefer-dist laravel/laravel {target_dir}"
+    elif app_name == "nextjs":
+        cmd = f"npx --yes create-next-app@latest {target_dir} --ts --tailwind --eslint --app --no-src-dir --import-alias '@/*' --use-npm"
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported app: {app_name}")
+
+    res = run_cmd(["bash", "-c", cmd], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "installed", "app": app_name, "domain": domain, "path": str(target_dir)}
+
+
+class FTPCreate(BaseModel):
+    domain: str
+    username: str
+    password: str
+
+
+@router.post("/ftp")
+def create_ftp_account(payload: FTPCreate):
+    try:
+        domain = validate_domain(payload.domain)
+        username = validate_identifier(payload.username)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    site_user = domain.replace(".", "_").replace("-", "_")[:24]
+    home_dir = f"/home/{site_user}/htdocs/{domain}"
+    Path(home_dir).mkdir(parents=True, exist_ok=True)
+
+    res = run_cmd(["useradd", "-d", home_dir, "-s", "/usr/sbin/nologin", username])
+    if not res.ok and "already exists" not in res.stderr:
+        raise HTTPException(status_code=500, detail=res.stderr)
+
+    pw_res = run_cmd(["bash", "-c", f"echo '{username}:{payload.password}' | chpasswd"])
+    if not pw_res.ok:
+        raise HTTPException(status_code=500, detail=pw_res.stderr)
+
+    return {"status": "created", "username": username, "domain": domain, "home": home_dir}
+
+
+@router.post("/nodejs/install")
+def install_nodejs():
+    res = run_cmd(["bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y nodejs && npm install -g pm2"], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "installed", "runtime": "nodejs 20 LTS + pm2"}
+
+
+@router.get("/ssl")
+def list_ssl():
+    res = run_cmd(["certbot", "certificates"])
+    return {"output": res.stdout if res.ok else (res.stderr or "Brak certyfikatów lub certbot nie jest zainstalowany.")}
+
+
+@router.post("/ssl/renew")
+def renew_ssl():
+    res = run_cmd(["certbot", "renew", "--non-interactive"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "renewed", "output": res.stdout}
+
+
+@router.delete("/ssl/{domain}")
+def delete_ssl(domain: str):
+    try:
+        domain = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    res = run_cmd(["certbot", "delete", "--cert-name", domain, "--non-interactive"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "deleted", "domain": domain}
+
+
+@router.post("/ssl")
+def issue_ssl(payload: SSLRequest):
+    try:
+        domain = validate_domain(payload.domain)
+        email = validate_email(payload.email) if payload.email.strip() else f"admin@{domain}"
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    res = run_cmd([
+        "certbot", "--nginx",
+        "-d", domain,
+        "--non-interactive",
+        "--agree-tos",
+        "-m", email,
+    ])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "ssl_issued", "domain": domain, "output": res.stdout}
