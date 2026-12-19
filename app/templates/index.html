@@ -1,0 +1,721 @@
+﻿<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VPS Panel — Server Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+    if (document.cookie.split('; ').some(c => c === 'theme=dark')) {
+      document.documentElement.classList.add('dark');
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    html:not(.dark) body { background-color: #f4f4f5; color: #18181b; }
+    html:not(.dark) aside, html:not(.dark) header, html:not(.dark) .bg-\[\#111113\] { background-color: #ffffff !important; border-color: #e4e4e7 !important; color: #18181b !important; }
+    html:not(.dark) .bg-\[\#09090b\] { background-color: #f4f4f5 !important; border-color: #d4d4d8 !important; color: #18181b !important; }
+    html:not(.dark) .text-white { color: #09090b !important; }
+    html:not(.dark) .text-zinc-200, html:not(.dark) .text-zinc-300 { color: #27272a !important; }
+    html:not(.dark) .text-zinc-400 { color: #52525b !important; }
+    html:not(.dark) .border-zinc-800, html:not(.dark) .border-zinc-700, html:not(.dark) .divide-zinc-800 > * { border-color: #e4e4e7 !important; }
+    html:not(.dark) .bg-zinc-800, html:not(.dark) button.bg-zinc-800 { background-color: #18181b !important; color: #ffffff !important; border-color: #18181b !important; }
+    html:not(.dark) .bg-zinc-800 *, html:not(.dark) button.bg-zinc-800 * { color: #ffffff !important; }
+    html:not(.dark) .bg-zinc-900 { background-color: #e4e4e7 !important; color: #18181b !important; }
+    html:not(.dark) .logo-box, html:not(.dark) .logo-box * { background-color: #18181b !important; color: #ffffff !important; border-color: #18181b !important; }
+    html:not(.dark) .nav-btn:not(.bg-zinc-800) { color: #3f3f46 !important; }
+    html:not(.dark) .nav-btn:not(.bg-zinc-800):hover { background-color: #e4e4e7 !important; color: #09090b !important; }
+  </style>
+</head>
+<body class="bg-[#09090b] text-zinc-200 min-h-screen flex antialiased">
+
+  <!-- Sidebar -->
+  <aside class="w-60 bg-[#111113] border-r border-zinc-800 flex flex-col justify-between shrink-0">
+    <div>
+      <div class="h-14 px-4 flex items-center gap-3 border-b border-zinc-800">
+        <div class="logo-box w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center text-white">
+          <svg class="w-4 h-4 text-zinc-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <div>
+          <div class="font-semibold text-white text-sm leading-tight">VPS Panel</div>
+          <div class="text-[11px] text-zinc-500">Server Control</div>
+        </div>
+      </div>
+
+      <nav class="p-2.5 space-y-1 text-[13px]">
+        <button onclick="showView('overview', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          Przegląd
+        </button>
+        <button onclick="showView('websites', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"/></svg>
+          Strony i Domeny
+        </button>
+        <button onclick="showView('appstore', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+          App Store
+        </button>
+        <button onclick="showView('databases', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+          Bazy danych
+        </button>
+        <button onclick="showView('containers', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+          Kontenery (Docker)
+        </button>
+        <button onclick="showView('files', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+          Pliki
+        </button>
+        <button onclick="showView('logs', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          Logi i Monitoring
+        </button>
+        <button onclick="showView('system', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          System i Firewall
+        </button>
+      </nav>
+    </div>
+
+    <div class="p-3.5 border-t border-zinc-800 text-xs text-zinc-500 space-y-1.5">
+      <div class="flex justify-between"><span>Backend API</span><span class="text-emerald-400 font-medium">● Online</span></div>
+      <div class="flex justify-between"><span>OS</span><span class="text-zinc-300">Ubuntu 24.04</span></div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 bg-[#111113] border-b border-zinc-800 px-6 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button id="backBtn" onclick="showView('websites')" class="hidden px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-300">← Lista domen</button>
+        <h1 id="pageTitle" class="text-sm font-semibold text-white">Przegląd serwera</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="toggleTheme()" id="themeBtn" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200 border border-zinc-700">🌙 Dark</button>
+      </div>
+    </header>
+
+    <main class="p-6 max-w-6xl w-full mx-auto space-y-6">
+      <div id="alert" class="hidden p-3.5 rounded-lg text-sm font-medium"></div>
+
+      <!-- VIEW: Overview -->
+      <div id="view-overview" class="main-view space-y-6">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
+            <div><div class="text-xs text-zinc-400">CPU</div><div class="text-2xl font-bold text-white mt-1">12%</div><div class="text-[11px] text-zinc-500 mt-0.5">4 vCPU</div></div>
+            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">12%</div>
+          </div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
+            <div><div class="text-xs text-zinc-400">Pamięć RAM</div><div class="text-2xl font-bold text-white mt-1">24%</div><div class="text-[11px] text-zinc-500 mt-0.5">1.9 / 8 GB</div></div>
+            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">24%</div>
+          </div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
+            <div><div class="text-xs text-zinc-400">Dysk NVMe</div><div class="text-2xl font-bold text-white mt-1">18%</div><div class="text-[11px] text-zinc-500 mt-0.5">28 / 160 GB</div></div>
+            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">18%</div>
+          </div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
+            <div><div class="text-xs text-zinc-400">Load Avg</div><div class="text-2xl font-bold text-white mt-1">0.21</div><div class="text-[11px] text-emerald-400 mt-0.5">Płynna praca</div></div>
+            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">OK</div>
+          </div>
+        </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold text-white mb-4">Informacje o systemie</h2>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Hostname</span><div class="text-zinc-200 font-medium mt-1">linux-prod-01</div></div>
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Web Server</span><div class="text-zinc-200 font-medium mt-1">Nginx + Certbot</div></div>
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">DNS / Poczta</span><div class="text-zinc-200 font-medium mt-1">Bind9 + Postfix</div></div>
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Silniki DB</span><div class="text-zinc-200 font-medium mt-1">MySQL, PG, Redis, Supabase</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW: Websites / Domains (Table-first + Modal) -->
+      <div id="view-websites" class="main-view hidden space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-medium text-zinc-400">Wszystkie strony i domeny na serwerze</h2>
+          <button onclick="openModal('domain')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz domenę</button>
+        </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase tracking-wider">
+              <tr>
+                <th class="px-6 py-3.5">Domena</th>
+                <th class="px-6 py-3.5">Katalog główny</th>
+                <th class="px-6 py-3.5">SSL</th>
+                <th class="px-6 py-3.5">Status</th>
+                <th class="px-6 py-3.5 text-right">Akcje</th>
+              </tr>
+            </thead>
+            <tbody id="domainsTableBody" class="divide-y divide-zinc-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VIEW: Per-Domain Workspace (Table-first + Modals) -->
+      <div id="view-domain-workspace" class="main-view hidden space-y-5">
+        <div class="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
+          <button onclick="switchDomainTab('ssl', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium">Certyfikat SSL</button>
+          <button onclick="switchDomainTab('db', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Bazy danych</button>
+          <button onclick="switchDomainTab('dns', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Strefa DNS</button>
+          <button onclick="switchDomainTab('email', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Poczta e-mail</button>
+          <button onclick="switchDomainTab('ftp', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Konta FTP</button>
+        </div>
+
+        <!-- SSL -->
+        <div id="dtab-ssl" class="dtab-view bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Certyfikaty SSL dla <span class="active-domain-label text-zinc-100"></span></span>
+            <div class="flex gap-2">
+              <button onclick="issueDomainSSL()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Odnów / Generuj SSL</button>
+              <button onclick="deleteDomainSSL()" class="px-3.5 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-xs font-medium text-white">Usuń</button>
+            </div>
+          </div>
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800"><tr><th class="px-6 py-3">Domena</th><th class="px-6 py-3">Wystawca</th><th class="px-6 py-3">Status</th></tr></thead>
+            <tbody><tr><td class="px-6 py-3.5 text-white active-domain-label"></td><td class="px-6 py-3.5 text-zinc-400">Let's Encrypt</td><td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Auto-SSL</span></td></tr></tbody>
+          </table>
+        </div>
+
+        <!-- DB -->
+        <div id="dtab-db" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Bazy danych domeny</span>
+            <button onclick="openModal('db')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz bazę</button>
+          </div>
+          <div id="domainDbList" class="p-6 text-sm text-zinc-400">Brak utworzonych baz w tej sesji. Kliknij „+ Utwórz bazę”.</div>
+        </div>
+
+        <!-- DNS -->
+        <div id="dtab-dns" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Strefa DNS (Bind9)</span>
+            <button onclick="openModal('dns')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj rekord</button>
+          </div>
+          <pre id="dnsZonePreview" class="p-6 text-xs text-zinc-300 overflow-x-auto bg-[#09090b]"></pre>
+        </div>
+
+        <!-- Email -->
+        <div id="dtab-email" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Skrzynki pocztowe (@<span class="active-domain-label"></span>)</span>
+            <button onclick="openModal('email')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz skrzynkę</button>
+          </div>
+          <div id="domainMailList" class="p-6 text-sm text-zinc-400">Brak skrzynek. Kliknij „+ Utwórz skrzynkę”.</div>
+        </div>
+
+        <!-- FTP -->
+        <div id="dtab-ftp" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Konta FTP</span>
+            <button onclick="openModal('ftp')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz konto FTP</button>
+          </div>
+          <div id="domainFtpList" class="p-6 text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>
+        </div>
+      </div>
+
+      <!-- VIEW: App Store -->
+      <div id="view-appstore" class="main-view hidden grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">MySQL</div><p class="text-xs text-zinc-400 mt-1">Relacyjna baza danych</p></div>
+          <button onclick="installEngine('mysql')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">MariaDB</div><p class="text-xs text-zinc-400 mt-1">Open-source fork MySQL</p></div>
+          <button onclick="installEngine('mariadb')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">PostgreSQL</div><p class="text-xs text-zinc-400 mt-1">Zaawansowana baza SQL</p></div>
+          <button onclick="installEngine('postgresql')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">Supabase (Self-Hosted)</div><p class="text-xs text-zinc-400 mt-1">Postgres + Auth + Studio (Docker)</p></div>
+          <button onclick="installEngine('supabase')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">Redis</div><p class="text-xs text-zinc-400 mt-1">Baza in-memory / cache</p></div>
+          <button onclick="installEngine('redis')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">MongoDB</div><p class="text-xs text-zinc-400 mt-1">Dokumentowa baza NoSQL</p></div>
+          <button onclick="installEngine('mongodb')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
+      </div>
+
+      <!-- VIEW: Databases (Table-first + Modal) -->
+      <div id="view-databases" class="main-view hidden space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-medium text-zinc-400">Wszystkie bazy danych</h2>
+          <button onclick="openModal('db')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz bazę</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Silnik</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Akcja</th></tr></thead>
+            <tbody id="enginesTableBody" class="divide-y divide-zinc-800"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- VIEW: Containers (Table-first + Modal) -->
+      <div id="view-containers" class="main-view hidden space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-medium text-zinc-400">Kontenery i stosy Docker</h2>
+          <div class="flex gap-2">
+            <button onclick="loadContainers()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200">Odśwież</button>
+            <button onclick="openModal('compose')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Wdróż Compose</button>
+          </div>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div id="containersList" class="p-6 text-sm text-zinc-400">Ładowanie kontenerów...</div>
+        </div>
+      </div>
+
+      <!-- VIEW: Files -->
+      <div id="view-files" class="main-view hidden space-y-4">
+        <div class="flex gap-3">
+          <input id="filePathInput" type="text" value="/home" class="flex-1 px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white" />
+          <button onclick="loadFiles()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz katalog</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div id="filesList" class="divide-y divide-zinc-800 text-sm px-6"></div>
+        </div>
+      </div>
+
+      <!-- VIEW: Logs -->
+      <div id="view-logs" class="main-view hidden space-y-4">
+        <div class="flex gap-3">
+          <select id="logSource" class="flex-1 px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white">
+            <option value="nginx_error">Nginx Error Log</option><option value="nginx_access">Nginx Access Log</option><option value="syslog">System Log (syslog)</option><option value="mail">Poczta (mail.log)</option>
+          </select>
+          <button onclick="loadLogs()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Wczytaj logi</button>
+        </div>
+        <pre id="logsPreview" class="p-4 rounded-xl bg-[#111113] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-96"></pre>
+      </div>
+
+      <!-- VIEW: System (Table-first + Modals) -->
+      <div id="view-system" class="main-view hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-sm font-medium text-zinc-400">Usługi, Firewall, Kopie zapasowe i Cron</h2>
+          <div class="flex gap-2">
+            <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Otwórz port UFW</button>
+            <button onclick="openModal('backup')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Utwórz kopię</button>
+            <button onclick="openModal('cron')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj Cron</button>
+          </div>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Usługa</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Akcja</th></tr></thead>
+            <tbody id="servicesTableBody" class="divide-y divide-zinc-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Unified Modal Dialog -->
+  <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111113] border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-sm font-semibold text-white">Modal</h3>
+        <button onclick="closeModal()" class="text-zinc-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <div id="modalBody" class="p-6"></div>
+    </div>
+  </div>
+
+  <script>
+    let activeDomain = '';
+    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', system: 'System, Backup i Firewall' };
+
+    function showAlert(msg, isError = false) {
+      const el = document.getElementById('alert');
+      el.textContent = msg;
+      el.className = `p-3.5 rounded-lg text-sm font-medium ${isError ? 'bg-red-950/80 text-red-200 border border-red-800' : 'bg-emerald-950/80 text-emerald-200 border border-emerald-800'}`;
+      el.classList.remove('hidden');
+    }
+
+    async function api(url, body) {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Błąd żądania');
+      return data;
+    }
+
+    function closeModal() { document.getElementById('appModal').classList.add('hidden'); }
+
+    function openModal(type) {
+      const modal = document.getElementById('appModal');
+      const title = document.getElementById('modalTitle');
+      const body = document.getElementById('modalBody');
+      const forms = {
+        domain: {
+          t: 'Utwórz domenę (Full Autopilot)',
+          h: `<form onsubmit="createDomain(event)" class="space-y-3">
+                <input id="newDomainInput" type="text" placeholder="np. twojadomena.pl" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <select id="newDomainPreset" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="wordpress">WordPress + SSL</option><option value="joomla">Joomla + SSL</option><option value="laravel">Laravel + SSL</option><option value="nextjs">Next.js + SSL</option><option value="nodejs">Node.js + SSL</option><option value="php">Czyste PHP + SSL</option><option value="static">Pusta strona HTML + SSL</option>
+                </select>
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz</button>
+              </form>`
+        },
+        db: {
+          t: 'Utwórz bazę danych',
+          h: `<form onsubmit="createDatabase(event)" class="space-y-3">
+                <select id="dbEngine" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="postgresql">PostgreSQL</option><option value="redis">Redis</option><option value="mongodb">MongoDB</option><option value="supabase">Supabase</option>
+                </select>
+                <input id="dbName" type="text" placeholder="Nazwa bazy" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="dbUser" type="text" placeholder="Użytkownik" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="dbPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz bazę</button>
+              </form>`
+        },
+        dns: {
+          t: `Dodaj rekord DNS (${activeDomain})`,
+          h: `<form onsubmit="addDNS(event)" class="space-y-3">
+                <select id="dnsType" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="A">A</option><option value="AAAA">AAAA</option><option value="CNAME">CNAME</option><option value="MX">MX</option><option value="TXT">TXT</option><option value="NS">NS</option>
+                </select>
+                <input id="dnsName" type="text" placeholder="Nazwa (@ lub www)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="dnsValue" type="text" placeholder="Wartość (np. 1.2.3.4)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Dodaj rekord</button>
+              </form>`
+        },
+        email: {
+          t: `Nowa skrzynka (@${activeDomain})`,
+          h: `<form onsubmit="createEmail(event)" class="space-y-3">
+                <input id="mailUser" type="text" placeholder="Nazwa (np. kontakt)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="mailPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz skrzynkę</button>
+              </form>`
+        },
+        ftp: {
+          t: `Nowe konto FTP (${activeDomain})`,
+          h: `<form onsubmit="createFTP(event)" class="space-y-3">
+                <input id="ftpUser" type="text" placeholder="Użytkownik FTP" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="ftpPass" type="password" placeholder="Hasło FTP" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz konto FTP</button>
+              </form>`
+        },
+        compose: {
+          t: 'Wdróż Docker Compose',
+          h: `<form onsubmit="deployCompose(event)" class="space-y-3">
+                <input id="composeName" type="text" placeholder="Nazwa stosu" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <textarea id="composeYaml" rows="5" placeholder="version: '3.8'..." required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white"></textarea>
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Uruchom</button>
+              </form>`
+        },
+        firewall: {
+          t: 'Otwórz port w UFW',
+          h: `<form onsubmit="allowPort(event)" class="space-y-3">
+                <input id="fwPort" type="number" placeholder="Port (np. 443)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Otwórz port</button>
+              </form>`
+        },
+        backup: {
+          t: 'Utwórz kopię zapasową',
+          h: `<form onsubmit="createBackup(event)" class="space-y-3">
+                <input id="bakSource" type="text" placeholder="Ścieżka (np. /home)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="bakName" type="text" placeholder="Nazwa archiwum" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz .tar.gz</button>
+              </form>`
+        },
+        cron: {
+          t: 'Dodaj zadanie Cron',
+          h: `<form onsubmit="addCron(event)" class="space-y-3">
+                <input id="cronSched" type="text" placeholder="Harmonogram (0 3 * * *)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="cronCmd" type="text" placeholder="Komenda (/usr/bin/backup.sh)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Dodaj Cron</button>
+              </form>`
+        }
+      };
+      title.textContent = forms[type].t;
+      body.innerHTML = forms[type].h;
+      modal.classList.remove('hidden');
+    }
+
+    function showView(view, btn) {
+      document.querySelectorAll('.main-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`view-${view}`).classList.remove('hidden');
+      document.getElementById('backBtn').classList.add('hidden');
+      document.getElementById('pageTitle').textContent = viewTitles[view] || 'VPS Panel';
+      if (btn) {
+        document.querySelectorAll('.nav-btn').forEach(b => b.className = 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition');
+        btn.className = 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left';
+      }
+      if (view === 'websites') loadDomains();
+      if (view === 'databases') loadEnginesTable();
+      if (view === 'containers') loadContainers();
+      if (view === 'files') loadFiles();
+      if (view === 'logs') loadLogs();
+      if (view === 'system') loadServicesTable();
+    }
+
+    function openDomain(domain) {
+      activeDomain = domain;
+      document.querySelectorAll('.main-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-domain-workspace').classList.remove('hidden');
+      document.getElementById('backBtn').classList.remove('hidden');
+      document.getElementById('pageTitle').textContent = domain;
+      document.querySelectorAll('.active-domain-label').forEach(el => el.textContent = domain);
+      loadDNSZone();
+    }
+
+    function switchDomainTab(tab, btn) {
+      document.querySelectorAll('.dtab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`dtab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.dtab-btn').forEach(b => b.className = 'dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm');
+      btn.className = 'dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
+    }
+
+    async function loadDomains() {
+      const tbody = document.getElementById('domainsTableBody');
+      let list = ['przyklad.pl'];
+      try {
+        const res = await fetch('/api/domains');
+        const data = await res.json();
+        if (data.domains && data.domains.length) list = data.domains;
+      } catch (_) {}
+      tbody.innerHTML = list.map(d => `
+        <tr class="hover:bg-zinc-900/50 transition">
+          <td class="px-6 py-3.5 font-medium text-white">${d}</td>
+          <td class="px-6 py-3.5 text-xs text-zinc-400">/home/.../htdocs/${d}</td>
+          <td class="px-6 py-3.5 text-xs text-zinc-400">Let's Encrypt</td>
+          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Aktywna</span></td>
+          <td class="px-6 py-3.5 text-right"><button onclick="openDomain('${d}')" class="px-3 py-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 text-xs font-medium">Zarządzaj</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function loadEnginesTable() {
+      const engines = ['MySQL', 'MariaDB', 'PostgreSQL', 'Supabase', 'Redis', 'MongoDB'];
+      document.getElementById('enginesTableBody').innerHTML = engines.map(e => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="px-6 py-3.5 font-medium text-white">${e}</td>
+          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-zinc-800 text-zinc-300">Gotowy</span></td>
+          <td class="px-6 py-3.5 text-right"><button onclick="installEngine('${e.toLowerCase()}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Instaluj</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function loadServicesTable() {
+      const svcs = ['nginx', 'mysql', 'mariadb', 'postgresql', 'postfix', 'bind9'];
+      document.getElementById('servicesTableBody').innerHTML = svcs.map(s => `
+        <tr class="hover:bg-zinc-900/50">
+          <td class="px-6 py-3.5 font-medium text-white">${s}</td>
+          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Systemd</span></td>
+          <td class="px-6 py-3.5 text-right"><button onclick="restartService('${s}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Restartuj</button></td>
+        </tr>
+      `).join('');
+    }
+
+    async function createDomain(e) {
+      e.preventDefault();
+      try {
+        const domain = document.getElementById('newDomainInput').value.trim();
+        const preset = document.getElementById('newDomainPreset').value;
+        closeModal();
+        showAlert(`Tworzenie domeny ${domain}...`);
+        await api('/api/domains/auto-setup', { domain, preset });
+        showAlert(`Utworzono domenę ${domain}!`);
+        openDomain(domain);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function issueDomainSSL() {
+      try { await api('/api/domains/ssl', { domain: activeDomain }); showAlert(`Odnowiono SSL dla ${activeDomain}`); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deleteDomainSSL() {
+      try {
+        const res = await fetch(`/api/domains/ssl/${encodeURIComponent(activeDomain)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd');
+        showAlert(`Usunięto SSL dla ${activeDomain}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function createDatabase(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/databases/create', {
+          engine: document.getElementById('dbEngine').value,
+          db_name: document.getElementById('dbName').value,
+          username: document.getElementById('dbUser').value,
+          password: document.getElementById('dbPass').value,
+        });
+        closeModal();
+        showAlert(`Utworzono bazę ${data.database}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadDNSZone() {
+      try {
+        const res = await fetch(`/api/dns/${encodeURIComponent(activeDomain)}`);
+        const data = await res.json();
+        document.getElementById('dnsZonePreview').textContent = data.raw || 'Brak rekordów DNS dla tej domeny.';
+      } catch (_) {}
+    }
+
+    async function addDNS(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/dns', {
+          domain: activeDomain,
+          record_type: document.getElementById('dnsType').value,
+          name: document.getElementById('dnsName').value,
+          value: document.getElementById('dnsValue').value,
+        });
+        closeModal();
+        showAlert(`Dodano rekord DNS: ${data.record}`);
+        loadDNSZone();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function createEmail(e) {
+      e.preventDefault();
+      try {
+        const user = document.getElementById('mailUser').value.trim();
+        const data = await api('/api/email', { email: `${user}@${activeDomain}`, password: document.getElementById('mailPass').value });
+        closeModal();
+        showAlert(`Utworzono skrzynkę ${data.email}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function createFTP(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/domains/ftp', {
+          domain: activeDomain,
+          username: document.getElementById('ftpUser').value.trim(),
+          password: document.getElementById('ftpPass').value,
+        });
+        closeModal();
+        showAlert(`Utworzono konto FTP ${data.username}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function installEngine(engine) {
+      try {
+        showAlert(`Instalowanie ${engine}...`);
+        await api('/api/databases/engines/install', { engine });
+        showAlert(`Zainstalowano ${engine}!`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function restartService(service) {
+      try {
+        await api('/api/server/services', { service, action: 'restart' });
+        showAlert(`Zrestartowano ${service}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function allowPort(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/server/firewall/allow', { port: parseInt(document.getElementById('fwPort').value, 10), protocol: 'tcp' });
+        closeModal();
+        showAlert(`Otwarto port ${data.port}/tcp`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadContainers() {
+      const el = document.getElementById('containersList');
+      try {
+        const res = await fetch('/api/containers');
+        const data = await res.json();
+        if (!data.containers || !data.containers.length) { el.textContent = data.note || 'Brak kontenerów Docker.'; return; }
+        el.innerHTML = data.containers.map(c => `
+          <div class="flex items-center justify-between py-2.5 border-b border-zinc-800">
+            <div><span class="text-white font-medium">${c.name}</span> <span class="text-xs text-zinc-500">(${c.image}) — ${c.status}</span></div>
+            <div class="flex gap-2">
+              <button onclick="containerAct('${c.id}','restart')" class="px-2.5 py-1 rounded bg-zinc-800 text-xs text-white">Restart</button>
+              <button onclick="containerAct('${c.id}','stop')" class="px-2.5 py-1 rounded bg-red-600/80 text-xs text-white">Stop</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (_) { el.textContent = 'Błąd pobierania kontenerów.'; }
+    }
+
+    async function containerAct(id, action) {
+      try { await api('/api/containers/action', { container_id: id, action }); loadContainers(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadFiles() {
+      const el = document.getElementById('filesList');
+      const path = document.getElementById('filePathInput').value;
+      try {
+        const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
+        const data = await res.json();
+        if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${data.detail}</div>`; return; }
+        el.innerHTML = data.entries.map(f => `
+          <div class="py-2.5 flex justify-between items-center">
+            <span class="${f.is_dir ? 'text-zinc-100 font-medium' : 'text-zinc-200'}">${f.is_dir ? '📁' : '📄'} ${f.name}</span>
+            <span class="text-xs text-zinc-500">${f.is_dir ? 'Katalog' : f.size + ' B'}</span>
+          </div>
+        `).join('');
+      } catch (_) {}
+    }
+
+    async function createBackup(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/server/backups', { source_path: document.getElementById('bakSource').value, name: document.getElementById('bakName').value });
+        closeModal();
+        showAlert(`Utworzono kopię: ${data.archive}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function addCron(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/server/cron', { schedule: document.getElementById('cronSched').value, command: document.getElementById('cronCmd').value });
+        closeModal();
+        showAlert(`Dodano Cron: ${data.cron}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deployCompose(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/containers/compose', { name: document.getElementById('composeName').value, yaml_content: document.getElementById('composeYaml').value });
+        closeModal();
+        showAlert(`Wdrożono stos ${data.stack}`);
+        loadContainers();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadLogs() {
+      try {
+        const src = document.getElementById('logSource').value;
+        const res = await fetch(`/api/server/logs?source=${encodeURIComponent(src)}`);
+        const data = await res.json();
+        document.getElementById('logsPreview').textContent = data.content || 'Brak logów.';
+      } catch (_) {}
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      document.cookie = `theme=${isDark ? 'dark' : 'light'}; path=/; max-age=31536000`;
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+    }
+
+    (function initThemeBtn() {
+      const isDark = document.documentElement.classList.contains('dark');
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
+    })();
+
+    loadDomains();
+  </script>
+</body>
+</html>

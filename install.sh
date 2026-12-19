@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $EUID -ne 0 ]]; then
+  echo "Uruchom instalator jako root: sudo ./install.sh"
+  exit 1
+fi
+
+INSTALL_DIR="/opt/vps-panel"
+
+echo "[1/4] Instalacja pakietów systemowych..."
+apt-get update -y
+apt-get install -y python3 python3-venv python3-pip nginx certbot python3-certbot-nginx postfix bind9 ufw curl git
+
+echo "[2/4] Kopiowanie plików panelu do ${INSTALL_DIR}..."
+mkdir -p "${INSTALL_DIR}"
+cp -r app requirements.txt vps-panel.service "${INSTALL_DIR}/"
+
+echo "[3/4] Konfiguracja środowiska Python..."
+python3 -m venv "${INSTALL_DIR}/.venv"
+"${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip
+"${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/requirements.txt"
+
+echo "[4/4] Konfiguracja usługi systemd (vps-panel)..."
+cp "${INSTALL_DIR}/vps-panel.service" /etc/systemd/system/vps-panel.service
+systemctl daemon-reload
+systemctl enable --now vps-panel
+
+if command -v ufw >/dev/null 2>&1; then
+  ufw allow 8080/tcp || true
+fi
+
+echo ""
+echo "Instalacja zakończona! VPS Panel działa jako usługa systemowa na porcie 8080."
+echo "Sprawdź status: systemctl status vps-panel"

@@ -1,0 +1,123 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.system import run_cmd, validate_identifier
+
+router = APIRouter(prefix="/api/databases", tags=["databases"])
+
+SUPPORTED_ENGINES = {
+    "mysql": {"pkg": "mysql-server", "service": "mysql"},
+    "mariadb": {"pkg": "mariadb-server", "service": "mariadb"},
+    "postgresql": {"pkg": "postgresql", "service": "postgresql"},
+    "redis": {"pkg": "redis-server", "service": "redis-server"},
+    "mongodb": {"pkg": "mongodb", "service": "mongod"},
+    "supabase": {"pkg": "docker.io", "service": "docker"},
+}
+
+
+class EngineInstall(BaseModel):
+    engine: str
+
+
+class DatabaseCreate(BaseModel):
+    engine: str
+    db_name: str
+    username: str
+    password: str
+
+
+@router.get("/engines")
+def list_engines():
+    statuses = {}
+    for name, info in SUPPORTED_ENGINES.items():
+        res = run_cmd(["systemctl", "is-active", info["service"]])
+        statuses[name] = res.stdout if res.ok else "inactive / not installed"
+    return {"engines": statuses}
+
+
+@router.post("/engines/install")
+def install_engine(payload: EngineInstall):
+    engine = payload.engine.strip().lower()
+    if engine not in SUPPORTED_ENGINES:
+        raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
+
+    if engine == "supabase":
+        run_cmd(["apt-get", "update", "-y"])
+        run_cmd(["apt-get", "install", "-y", "docker.io", "docker-compose-v2", "git"], timeout=300)
+        run_cmd(["systemctl", "enable", "--now", "docker"])
+        clone_res = run_cmd(["git", "clone", "--depth", "1", "https://github.com/supabase/supabase", "/opt/supabase"], timeout=300)
+        if not clone_res.ok and "already exists" not in clone_res.stderr:
+            raise HTTPException(status_code=500, detail=clone_res.stderr)
+        run_cmd(["cp", "/opt/supabase/docker/.env.example", "/opt/supabase/docker/.env"])
+        up_res = run_cmd(["docker", "compose", "-f", "/opt/supabase/docker/docker-compose.yml", "up", "-d"], timeout=300)
+        if not up_res.ok:
+            raise HTTPException(status_code=500, detail=up_res.stderr)
+        return {"status": "installed", "engine": "supabase"}
+
+    pkg = SUPPORTED_ENGINES[engine]["pkg"]
+    service = SUPPORTED_ENGINES[engine]["service"]
+
+    update_res = run_cmd(["apt-get", "update", "-y"])
+    if not update_res.ok:
+        raise HTTPException(status_code=500, detail=update_res.stderr)
+
+    install_res = run_cmd(["apt-get", "install", "-y", pkg], timeout=300)
+    if not install_res.ok:
+        raise HTTPException(status_code=500, detail=install_res.stderr)
+
+    run_cmd(["systemctl", "enable", "--now", service])
+    return {"status": "installed", "engine": engine}
+
+
+@router.post("/create")
+def create_database(payload: DatabaseCreate):
+    engine = payload.engine.strip().lower()
+    try:
+        db_name = validate_identifier(payload.db_name)
+        username = validate_identifier(payload.username)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    password = payload.password.replace("'", "''")
+
+    if engine in ("mysql", "mariadb"):
+        sql = (
+            f"CREATE DATABASE IF NOT EXISTS `{db_name}`; "
+            f"CREATE USER IF NOT EXISTS '{username}'@'localhost' IDENTIFIED BY '{password}'; "
+            f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{username}'@'localhost'; "
+            f"FLUSH PRIVILEGES;"
+        )
+        res = run_cmd(["mysql", "-e", sql])
+    elif engine == "postgresql":
+        res_user = run_cmd([
+            "sudo", "-u", "postgres", "psql", "-c",
+            f"CREATE USER {username} WITH PASSWORD '{password}';"
+        ])
+        res = run_cmd([
+            "sudo", "-u", "postgres", "psql", "-c",
+            f"CREATE DATABASE {db_name} OWNER {username};"
+        ])
+        if not res.ok and not res_user.ok:
+            raise HTTPException(status_code=500, detail=res.stderr or res_user.stderr)
+    elif engine == "mongodb":
+        js = f"db.getSiblingDB('{db_name}').createUser({{user: '{username}', pwd: '{password}', roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
+        res = run_cmd(["mongosh", "--eval", js])
+    elif engine == "supabase":
+        res_user = run_cmd([
+            "docker", "exec", "supabase-db", "psql", "-U", "postgres", "-c",
+            f"CREATE USER {username} WITH PASSWORD '{password}';"
+        ])
+        res = run_cmd([
+            "docker", "exec", "supabase-db", "psql", "-U", "postgres", "-c",
+            f"CREATE DATABASE {db_name} OWNER {username};"
+        ])
+        if not res.ok and not res_user.ok:
+            raise HTTPException(status_code=500, detail=res.stderr or res_user.stderr)
+    elif engine == "redis":
+        res = run_cmd(["redis-cli", "ACL", "SETUSER", username, "on", f">{password}", "~*", "+@all"])
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
+
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "created", "engine": engine, "database": db_name, "user": username}
