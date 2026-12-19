@@ -33,6 +33,9 @@ Hasło: {{haslo_panelu}}
 STRONA
 Adres: {{adres_strony}}
 Aplikacja: {{aplikacja}}
+Panel administracyjny aplikacji: {{aplikacja_admin_adres}}
+Login: {{aplikacja_admin_login}}
+Hasło: {{aplikacja_admin_haslo}}
 
 BAZA DANYCH
 Silnik: {{baza_silnik}}
@@ -53,6 +56,8 @@ Miejsce na bazę danych: {{limit_bazy}}
 Pozdrawiamy""",
         "placeholders": {
             "domena": "Nazwa domeny", "adres_strony": "Adres strony (https://…)", "aplikacja": "Zainstalowana aplikacja",
+            "aplikacja_admin_adres": "Panel administracyjny aplikacji (np. Magento)", "aplikacja_admin_login": "Login do panelu aplikacji",
+            "aplikacja_admin_haslo": "Hasło do panelu aplikacji",
             "adres_panelu": "Adres panelu", "login_panelu": "Login do panelu", "haslo_panelu": "Hasło do panelu",
             "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_nazwa": "Nazwa bazy",
             "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy",
@@ -61,6 +66,7 @@ Pozdrawiamy""",
         },
         "sample": {
             "domena": "mojsklep.pl", "adres_strony": "https://mojsklep.pl", "aplikacja": "WooCommerce",
+            "aplikacja_admin_adres": "https://mojsklep.pl/admin_3f9a1c", "aplikacja_admin_login": "admin", "aplikacja_admin_haslo": "Tq7Bn2Kd9Wm4Lx8Z",
             "adres_panelu": "https://203.0.113.10:8080", "login_panelu": "mojsklep", "haslo_panelu": "Xk3pL9qWm2Rt7vB4",
             "baza_silnik": "MySQL / MariaDB", "baza_serwer": "localhost", "baza_nazwa": "mojsklep_woo",
             "baza_uzytkownik": "mojsklep_woo", "baza_haslo": "a8Fh2kLq9Zx4Wp7N", "ftp_serwer": "203.0.113.10",

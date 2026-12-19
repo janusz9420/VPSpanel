@@ -36,6 +36,27 @@ apt-get install -y mongodb-org
 systemctl enable --now mongod
 """
 
+OPENSEARCH_SCRIPT = r"""
+set -e
+mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+if [ "$mem_kb" -lt 3500000 ]; then echo "OpenSearch potrzebuje co najmniej 4 GB RAM (serwer ma $((mem_kb/1024)) MB)." >&2; exit 1; fi
+apt-get install -y gnupg curl
+curl -fsSL https://artifacts.opensearch.org/publickeys/opensearch.pgp | gpg --dearmor --batch --yes -o /usr/share/keyrings/opensearch-keyring
+echo "deb [signed-by=/usr/share/keyrings/opensearch-keyring] https://artifacts.opensearch.org/releases/bundle/opensearch/2.x/apt stable main" > /etc/apt/sources.list.d/opensearch-2.x.list
+apt-get update
+OPENSEARCH_INITIAL_ADMIN_PASSWORD="Os-$(openssl rand -hex 16)-X9" DEBIAN_FRONTEND=noninteractive apt-get install -y opensearch
+conf=/etc/opensearch/opensearch.yml
+for kv in "network.host: 127.0.0.1" "discovery.type: single-node" "plugins.security.disabled: true"; do
+  key="${kv%%:*}"; sed -i "/^${key}:/d" "$conf"; echo "$kv" >> "$conf"
+done
+mkdir -p /etc/opensearch/jvm.options.d
+printf -- '-Xms1g\n-Xmx1g\n' > /etc/opensearch/jvm.options.d/vps-panel-heap.options
+systemctl daemon-reload
+systemctl enable --now opensearch
+for i in $(seq 1 60); do curl -fs http://127.0.0.1:9200 >/dev/null && exit 0; sleep 3; done
+echo "OpenSearch nie odpowiada na porcie 9200 po 3 minutach (sprawdź: journalctl -u opensearch)" >&2; exit 1
+"""
+
 NODE_SCRIPT = "set -e; curl -fsSL https://deb.nodesource.com/setup_20.x | bash -; apt-get install -y nodejs; npm install -g pm2"
 
 COMPONENTS: Dict[str, dict] = {
@@ -46,6 +67,7 @@ COMPONENTS: Dict[str, dict] = {
     "mongodb": {"name": "MongoDB 8.0", "group": "db", "desc": "Dokumentowa baza NoSQL (oficjalne repozytorium)", "detect": "mongod", "script": MONGO_SCRIPT},
     "redis": {"name": "Redis", "group": "db", "desc": "Szybki cache i kolejki w pamięci", "pkg": "redis-server", "service": "redis-server"},
     "memcached": {"name": "Memcached", "group": "db", "desc": "Prosty cache w pamięci (wtyczki WordPress)", "pkg": "memcached", "service": "memcached", "extra": ["php-memcached"]},
+    "opensearch": {"name": "OpenSearch", "group": "db", "desc": "Wyszukiwarka wymagana przez Magento (min. 4 GB RAM, tylko lokalnie)", "pkg": "opensearch", "service": "opensearch", "script": OPENSEARCH_SCRIPT},
     "adminer": {"name": "Adminer", "group": "db", "desc": f"Zarządzanie bazami w przeglądarce — port {ADMINER_PORT}", "special": "adminer"},
     # runtimes & tools
     "nodejs": {"name": "Node.js 20 LTS + PM2", "group": "dev", "desc": "Aplikacje Node / Next.js", "detect": "node", "script": NODE_SCRIPT},

@@ -50,6 +50,11 @@ def site_info(domain: str, request: Request):
             if me["role"] == "admin" and rec.get("owner") and rec["owner"] != me["username"]:
                 rec["db"]["password"] = None
                 rec["db"]["hidden"] = True
+        if rec.get("app_admin"):
+            rec["app_admin"] = dict(rec["app_admin"])
+            if me["role"] == "admin" and rec.get("owner") and rec["owner"] != me["username"]:
+                rec["app_admin"]["password"] = None
+                rec["app_admin"]["hidden"] = True
     return {
         "domain": domain,
         "root": str(root) if root else "",
@@ -76,6 +81,12 @@ def install_app(domain: str, payload: SiteAppInstall, request: Request):
     app = payload.app.strip().lower()
     if app not in siteapps.APPS:
         raise HTTPException(status_code=400, detail=f"Nieznana aplikacja: {app}")
+    if app == "magento":
+        from app import magento
+        try:
+            magento.check_requirements()
+        except RuntimeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     root = siteapps.site_root(domains.NGINX_AVAILABLE, domain)
     if not root:
         raise HTTPException(status_code=500, detail="Nie udało się odczytać folderu strony z konfiguracji nginx")
@@ -89,7 +100,7 @@ def install_app(domain: str, payload: SiteAppInstall, request: Request):
         domains.add_domain(domains.DomainCreate(domain=domain, runtime="php", root_path=str(root)))
     user = current_user(request)
     prefix = "" if user["role"] == "admin" else f"{user['username']}_"
-    if not siteapps.start(app, domain, root, prefix):
+    if not siteapps.start(app, domain, root, prefix, user.get("email", "")):
         raise HTTPException(status_code=409, detail="Na tej stronie trwa już instalacja")
     return {"status": "started", "app": app}
 

@@ -28,6 +28,7 @@ APPS: Dict[str, dict] = {
     "woocommerce": {"name": "WooCommerce", "kind": "Sklep", "desc": "Sklep na WordPressie — WordPress + wtyczka WooCommerce."},
     "prestashop": {"name": "PrestaShop", "kind": "Sklep", "desc": "Popularny sklep internetowy, dużo modułów i polskich integracji."},
     "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
+    "magento": {"name": "Magento", "kind": "Sklep", "desc": "Rozbudowany sklep dla większych firm. Wymaga min. 4 GB RAM — panel sam doinstaluje OpenSearch i Composer. Instalacja trwa 10–20 minut."},
     "joomla": {"name": "Joomla", "kind": "Strona / CMS", "desc": "System stron z rozbudowanym panelem i rozszerzeniami."},
 }
 
@@ -262,17 +263,7 @@ def _site_files(root: Path) -> List[str]:
     return [p.name for p in root.iterdir() if p.name not in placeholders] if root.exists() else []
 
 
-# ---------- install ----------
-def install(app: str, domain: str, root: Path, prefix: str) -> dict:
-    notes: List[str] = []
-    leftovers = _site_files(root)
-    if leftovers:
-        raise RuntimeError(f"Folder strony {root} nie jest pusty ({len(leftovers)} plików/folderów, np. {', '.join(leftovers[:3])}). "
-                           "Usuń jego zawartość w Menedżerze plików albo wybierz inną domenę.")
-    _ensure_php()
-    _ensure_mysql(notes)
-    db = _create_db(domain, prefix, app)
-
+def _unpack_app(app: str, root: Path, notes: List[str]) -> None:
     with tempfile.TemporaryDirectory(prefix="vps-panel-app-") as tmpd:
         tmp = Path(tmpd)
         unpacked = tmp / "x"
@@ -320,13 +311,39 @@ def install(app: str, domain: str, root: Path, prefix: str) -> dict:
         (root / "index.html").unlink(missing_ok=True)
         _move_contents(unpacked, root)
 
+
+# ---------- install ----------
+def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "") -> dict:
+    notes: List[str] = []
+    app_admin = None
+    leftovers = _site_files(root)
+    if leftovers:
+        raise RuntimeError(f"Folder strony {root} nie jest pusty ({len(leftovers)} plików/folderów, np. {', '.join(leftovers[:3])}). "
+                           "Usuń jego zawartość w Menedżerze plików albo wybierz inną domenę.")
+    if app == "magento":
+        from app import magento
+        magento.check_requirements()  # fail fast, before creating anything
+    _ensure_php()
+    _ensure_mysql(notes)
+    db = _create_db(domain, prefix, app)
+
+    if app == "magento":
+        from app import magento
+        from app.routers import appstore, domains
+        app_admin = magento.install(domain, root, db, admin_email or f"admin@{domain}", notes,
+                                    domains.NGINX_AVAILABLE / domain, appstore._php_sock())
+    else:
+        _unpack_app(app, root, notes)
+
     if app in ("wordpress", "woocommerce"):
         _wp_config(root, db)
         wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
+    elif app == "magento":
+        wizard = "Sklep jest gotowy. Panel administracyjny sklepu: adres, login i hasło poniżej."
     else:
         wizard = "Otwórz stronę i przejdź kreator instalacji — w kroku z bazą danych wpisz dane z tej karty."
 
-    r = run_cmd(["chown", "-R", "www-data:www-data", str(root)], timeout=300)
+    r = run_cmd(["chown", "-R", "www-data:www-data", str(root)], timeout=900)
     if not r.ok:
         notes.append("Nie udało się ustawić właściciela plików: " + cmd_error(r)[:200])
     forget_usage(domain)
@@ -334,13 +351,15 @@ def install(app: str, domain: str, root: Path, prefix: str) -> dict:
         "app": app, "app_name": APPS[app]["name"], "installed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "root": str(root), "db": db, "wizard": wizard, "notes": notes,
     }
+    if app_admin:
+        record["app_admin"] = app_admin
     _save_site(domain, record)
     return record
 
 
-def _run(app: str, domain: str, root: Path, prefix: str) -> None:
+def _run(app: str, domain: str, root: Path, prefix: str, admin_email: str = "") -> None:
     try:
-        rec = install(app, domain, root, prefix)
+        rec = install(app, domain, root, prefix, admin_email)
         state = {"state": "done", "app": app, "error": "", "record": rec}
     except Exception as e:  # noqa: BLE001 — shown to the user in full
         state = {"state": "error", "app": app, "error": str(e)}
@@ -348,12 +367,12 @@ def _run(app: str, domain: str, root: Path, prefix: str) -> None:
         _jobs[domain] = state
 
 
-def start(app: str, domain: str, root: Path, prefix: str) -> bool:
+def start(app: str, domain: str, root: Path, prefix: str, admin_email: str = "") -> bool:
     with _lock:
         if _jobs.get(domain, {}).get("state") == "running":
             return False
         _jobs[domain] = {"state": "running", "app": app, "started": datetime.now().strftime("%H:%M:%S")}
-    threading.Thread(target=_run, args=(app, domain, root, prefix), name=f"siteapp-{domain}", daemon=True).start()
+    threading.Thread(target=_run, args=(app, domain, root, prefix, admin_email), name=f"siteapp-{domain}", daemon=True).start()
     return True
 
 

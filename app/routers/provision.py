@@ -74,6 +74,12 @@ def create(payload: ProvisionIn, request: Request):
         raise HTTPException(status_code=400, detail="Nieznany silnik bazy")
     if payload.app in siteapps.APPS and payload.db_engine != "mysql":
         raise HTTPException(status_code=400, detail=f"{provision.APP_LABELS[payload.app]} wymaga bazy MySQL / MariaDB")
+    if payload.app == "magento":
+        from app import magento
+        try:
+            magento.check_requirements()
+        except RuntimeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     if not (50 <= payload.disk_mb <= MAX_DISK_MB):
         raise HTTPException(status_code=400, detail="Limit dysku: 50 MB – 500 GB")
     if payload.db_engine != "none" and not (10 <= payload.db_mb <= MAX_DB_MB):
