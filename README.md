@@ -13,6 +13,7 @@ A lightweight management panel for Linux servers (Ubuntu / Debian), built on **F
 - **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
 - **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
 - **Server overview**: CPU, RAM, disk, plus counts of sites, users, databases, mailboxes, FTP accounts, apps and backup schedules.
+- **Operating system**: Linux version and kernel, how long it is supported, pending updates (security ones marked), one-click install, a restart button when the system needs one, and automatic system updates (unattended-upgrades: security only or all, optional restart at a set hour).
 - **Polish and English**: the PL / EN button in the top bar switches the panel language; each account remembers its choice. E-mails to clients stay in the language of their templates.
 
 ## Quick install (one line)

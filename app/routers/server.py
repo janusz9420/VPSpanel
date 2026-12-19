@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app import autoupdate
+from app import autoupdate, osinfo
 from app.system import cmd_error, run_cmd, validate_safe_name
 
 router = APIRouter(prefix="/api/server", tags=["server"])
@@ -250,6 +250,45 @@ def run_upgrade(payload: UpgradeRequest):
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "updated", "package": payload.package}
+
+
+@router.get("/os")
+def os_info(refresh: bool = False):
+    return osinfo.info(refresh=refresh)
+
+
+class OsAutoUpdates(BaseModel):
+    enabled: bool
+    scope: str = "security"
+    reboot: bool = False
+    reboot_time: str = "04:30"
+
+
+@router.post("/os/auto-updates")
+def os_auto_updates(payload: OsAutoUpdates):
+    if payload.scope not in ("security", "all"):
+        raise HTTPException(status_code=400, detail="Zakres: security lub all")
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", payload.reboot_time):
+        raise HTTPException(status_code=400, detail="Godzina restartu w formacie GG:MM")
+    try:
+        return osinfo.set_auto_updates(payload.enabled, payload.scope, payload.reboot, payload.reboot_time)
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=f"Nie udało się zainstalować unattended-upgrades: {e}")
+
+
+@router.post("/os/upgrade")
+def os_upgrade():
+    if not osinfo.start_upgrade():
+        raise HTTPException(status_code=409, detail="Aktualizacja systemu już trwa")
+    return {"status": "started"}
+
+
+@router.post("/reboot")
+def reboot_server():
+    res = run_cmd(["systemctl", "--no-block", "reboot"])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Restart serwera"))
+    return {"status": "rebooting"}
 
 
 class AutoUpdateSettings(BaseModel):

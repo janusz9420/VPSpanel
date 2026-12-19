@@ -164,7 +164,7 @@
           <h2 class="text-sm font-semibold text-white mb-4">Informacje o systemie</h2>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Hostname</span><div id="statHost" class="text-zinc-200 font-medium mt-1">--</div></div>
-            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Web Server</span><div class="text-zinc-200 font-medium mt-1">Nginx + Certbot</div></div>
+            <button onclick="goToView('settings'); setTimeout(() => document.getElementById('osCard').scrollIntoView({ behavior: 'smooth' }), 300)" class="admin-only text-left p-3 rounded-lg bg-[#09090b] border border-zinc-800 hover:border-zinc-600"><span class="text-zinc-500">System</span><div id="statOs" class="text-zinc-200 font-medium mt-1">--</div><div id="statOsUpd" class="mt-1 text-[11px] text-zinc-500"></div></button>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">DNS / Poczta</span><div class="text-zinc-200 font-medium mt-1">Bind9 + Postfix</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Zainstalowane komponenty</span><div id="statComponents" class="text-zinc-200 font-medium mt-1">--</div></div>
           </div>
@@ -607,6 +607,32 @@
           </div>
         </div>
 
+        <div id="osCard" class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <span class="text-sm font-medium text-white">System operacyjny</span>
+              <div id="osListsAge" class="text-[11px] text-zinc-500 mt-0.5"></div>
+            </div>
+            <button id="osRefreshBtn" onclick="loadOsInfo(true)" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] text-white disabled:opacity-60">↻ Sprawdź aktualizacje</button>
+          </div>
+          <div id="osBody" class="px-6 py-4 space-y-4 text-sm"><span class="text-zinc-500">Ładowanie...</span></div>
+          <form onsubmit="saveOsAuto(event)" class="px-6 py-4 border-t border-zinc-800 space-y-3 text-xs">
+            <div class="text-sm font-medium text-white">Automatyczne aktualizacje systemu</div>
+            <label class="flex items-center gap-2 text-zinc-200"><input id="osAutoEnabled" type="checkbox" /> Instaluj aktualizacje automatycznie (codziennie rano)</label>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <label class="flex items-center gap-2 text-zinc-400">Co instalować
+                <select id="osAutoScope" class="px-2 py-1 rounded bg-[#09090b] border border-zinc-700 text-white">
+                  <option value="security">Tylko poprawki bezpieczeństwa (zalecane)</option>
+                  <option value="all">Wszystkie aktualizacje</option>
+                </select></label>
+              <label class="flex items-center gap-2 text-zinc-400"><input id="osAutoReboot" type="checkbox" /> Restartuj serwer, gdy aktualizacja tego wymaga, o</label>
+              <input id="osAutoRebootTime" type="time" value="04:30" class="px-2 py-1 rounded bg-[#09090b] border border-zinc-700 text-white" />
+            </div>
+            <div id="osAutoLast" class="text-[11px] text-zinc-500"></div>
+            <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Zapisz</button>
+          </form>
+        </div>
+
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <div>
@@ -984,7 +1010,7 @@
         btn.className = keep(btn) + 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left';
       }
       if (view === 'websites') loadDomains();
-      if (view === 'overview') loadSummary();
+      if (view === 'overview') { loadSummary(); loadOsTile(); }
       if (view === 'databases') loadEnginesTable();
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
@@ -992,7 +1018,7 @@
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
-      if (view === 'settings') { loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); }
+      if (view === 'settings') { loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
@@ -2652,6 +2678,106 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    function osSupportBadge(sup) {
+      if (!sup || sup.state === 'unknown') return { cls: 'bg-zinc-800 text-zinc-400', text: 'Brak danych o wsparciu' };
+      if (sup.state === 'ended') return { cls: 'bg-red-500/15 text-red-400', text: `Wsparcie zakończone (${sup.until})` };
+      if (sup.state === 'ending') return { cls: 'bg-amber-500/15 text-amber-400', text: `Wsparcie kończy się ${sup.until} (za ${sup.days_left} dni)` };
+      return { cls: 'bg-emerald-500/15 text-emerald-400', text: `Wspierany do ${sup.until}` };
+    }
+
+    function osUpdatesText(u) {
+      if (!u || !u.available) return 'brak apt';
+      const n = u.packages.length;
+      if (!n) return 'Brak aktualizacji';
+      return u.security ? `Do zainstalowania: ${n} (bezpieczeństwa: ${u.security})` : `Do zainstalowania: ${n}`;
+    }
+
+    async function loadOsTile() {
+      try {
+        const d = await readJson(await fetch('/api/server/os'));
+        document.getElementById('statOs').textContent = d.name;
+        const u = d.updates || {};
+        const parts = [osUpdatesText(u)];
+        if (d.reboot_required) parts.push('wymagany restart');
+        if (d.support && ['ended', 'ending'].includes(d.support.state)) parts.push(osSupportBadge(d.support).text);
+        const el = document.getElementById('statOsUpd');
+        el.replaceChildren(...parts.flatMap((t, i) => [...(i ? [' · '] : []), Object.assign(document.createElement('span'), { textContent: t })]));
+        el.className = 'mt-1 text-[11px] ' + ((u.security || d.reboot_required || (d.support && d.support.state === 'ended')) ? 'text-amber-400' : 'text-zinc-500');
+      } catch (_) {}
+    }
+
+    let osPollTimer = null;
+    async function loadOsInfo(refresh = false) {
+      const body = document.getElementById('osBody');
+      const btn = document.getElementById('osRefreshBtn');
+      if (refresh) { btn.disabled = true; btn.textContent = 'Sprawdzanie... (apt update)'; }
+      let d;
+      try { d = await readJson(await fetch('/api/server/os' + (refresh ? '?refresh=1' : ''))); }
+      catch (err) { body.innerHTML = `<span class="text-red-400">${escapeHtml(err.message)}</span>`; return; }
+      finally { btn.disabled = false; btn.textContent = '↻ Sprawdź aktualizacje'; }
+      document.getElementById('osListsAge').textContent = d.lists_updated ? `Lista pakietów z: ${d.lists_updated}` : '';
+      const sup = osSupportBadge(d.support);
+      const u = d.updates || { packages: [] };
+      const up = d.upgrade || {};
+      const rows = [];
+      rows.push(`<div class="flex flex-wrap items-center gap-2"><span class="font-medium text-white" translate="no">${escapeHtml(d.name)}</span>
+        <span class="text-xs text-zinc-500">jądro <span translate="no">${escapeHtml(d.kernel || '?')}</span></span>
+        <span class="px-2 py-0.5 rounded text-xs ${sup.cls}">${escapeHtml(sup.text)}</span></div>`);
+      if (d.support && d.support.newer_available) {
+        const fam = d.distro === 'ubuntu' ? 'Ubuntu' : d.distro === 'debian' ? 'Debian' : d.distro;
+        rows.push(`<div class="text-xs text-zinc-400">Dostępna nowsza wersja systemu: <b class="text-zinc-200" translate="no">${escapeHtml(fam)} ${escapeHtml(d.support.newest)}</b>. Przejście na nią robi się ręcznie z terminala (${d.distro === 'ubuntu' ? '<code>do-release-upgrade</code>' : 'zmiana repozytoriów i <code>apt full-upgrade</code>'}) — najlepiej po zrobieniu kopii zapasowej.</div>`);
+      }
+      const n = u.packages.length;
+      let updHtml = `<div class="flex flex-wrap items-center gap-2"><span class="text-zinc-300">Aktualizacje pakietów:</span>
+        <span class="px-2 py-0.5 rounded text-xs ${n ? (u.security ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400') : 'bg-emerald-500/15 text-emerald-400'}">${escapeHtml(osUpdatesText(u))}</span>`;
+      if (up.running) updHtml += `<span class="text-xs text-sky-400">Instalowanie aktualizacji… (od ${escapeHtml(up.started)})</span>`;
+      else if (n) updHtml += `<button onclick="osUpgrade()" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Zainstaluj aktualizacje systemu</button>`;
+      updHtml += '</div>';
+      if (n) updHtml += `<details class="text-xs"><summary class="cursor-pointer text-zinc-400 hover:text-white">Pokaż pakiety (${n})</summary>
+        <div class="mt-2 max-h-56 overflow-y-auto rounded border border-zinc-800" translate="no">${u.packages.map(p => `<div class="flex justify-between gap-3 px-3 py-1 border-b border-zinc-800/60"><span class="text-zinc-200">${escapeHtml(p.name)}${p.security ? ' <span class="text-amber-400">security</span>' : ''}</span><span class="text-zinc-500">${escapeHtml(p.from || 'nowy')} → ${escapeHtml(p.to)}</span></div>`).join('')}</div></details>`;
+      if (!up.running && up.finished) updHtml += `<div class="text-xs ${up.ok ? 'text-emerald-400' : 'text-red-400'}">${up.ok ? `Ostatnia aktualizacja systemu zakończona: ${escapeHtml(up.finished)}` : `Ostatnia aktualizacja systemu nie powiodła się (${escapeHtml(up.finished)}):`}</div>${up.ok ? '' : `<pre class="text-[11px] text-zinc-400 whitespace-pre-wrap max-h-40 overflow-y-auto" translate="no">${escapeHtml(up.log)}</pre>`}`;
+      rows.push(updHtml);
+      if (d.reboot_required) rows.push(`<div class="flex flex-wrap items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+        <span>Serwer wymaga restartu, żeby zakończyć aktualizację${d.reboot_packages.length ? ` (<span translate="no">${escapeHtml(d.reboot_packages.join(', '))}</span>)` : ''}.</span>
+        <button onclick="rebootServer()" class="px-3 py-1 rounded bg-amber-600/80 hover:bg-amber-600 text-xs font-medium text-white">Uruchom ponownie serwer</button></div>`);
+      body.innerHTML = rows.join('');
+      const a = d.auto || {};
+      document.getElementById('osAutoEnabled').checked = !!a.enabled;
+      document.getElementById('osAutoScope').value = a.scope || 'security';
+      document.getElementById('osAutoReboot').checked = !!a.reboot;
+      document.getElementById('osAutoRebootTime').value = a.reboot_time || '04:30';
+      document.getElementById('osAutoLast').textContent = !a.installed ? 'Pakiet unattended-upgrades nie jest zainstalowany — panel zainstaluje go po włączeniu.'
+        : a.last_run ? `Ostatnie uruchomienie: ${a.last_run}` : 'Jeszcze się nie uruchamiały.';
+      clearTimeout(osPollTimer);
+      if (up.running) osPollTimer = setTimeout(() => { if (!document.getElementById('view-settings').classList.contains('hidden')) loadOsInfo(); }, 5000);
+    }
+
+    async function osUpgrade() {
+      if (!confirm('Zainstalować wszystkie aktualizacje systemu? Może to potrwać kilka minut; strony działają w tym czasie normalnie.')) return;
+      try { await api('/api/server/os/upgrade', {}); showAlert('Instalowanie aktualizacji systemu…'); loadOsInfo(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function rebootServer() {
+      if (!confirm('Uruchomić serwer ponownie? Strony i panel będą niedostępne przez około minutę.')) return;
+      try { await api('/api/server/reboot', {}); showAlert('Serwer się restartuje — panel wróci za około minutę, strona odświeży się sama.'); setTimeout(() => location.reload(), 90000); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function saveOsAuto(e) {
+      e.preventDefault();
+      const enabled = document.getElementById('osAutoEnabled').checked;
+      try {
+        if (enabled) showAlert('Zapisywanie… (przy pierwszym włączeniu panel instaluje unattended-upgrades)');
+        await api('/api/server/os/auto-updates', {
+          enabled, scope: document.getElementById('osAutoScope').value,
+          reboot: document.getElementById('osAutoReboot').checked, reboot_time: document.getElementById('osAutoRebootTime').value || '04:30',
+        });
+        showAlert(enabled ? 'Automatyczne aktualizacje systemu włączone.' : 'Automatyczne aktualizacje systemu wyłączone.');
+        loadOsInfo();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     const AU_REASONS = {
       no_dir: 'brak folderu panelu', fetch: 'nie udało się pobrać z GitHuba', reset: 'nie udało się podmienić plików',
       pip: 'nie udało się zainstalować zależności', no_start: 'nowa wersja się nie uruchomiła',
@@ -2758,6 +2884,7 @@
       } else {
         loadStats();
         loadSummary();
+        if (me.role === 'admin') loadOsTile();
         loadDomains();
       }
     })();
