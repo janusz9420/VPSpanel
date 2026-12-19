@@ -52,6 +52,11 @@ Zakładka **Logi i Monitoring**:
 
 **Ustawienia → Wysyłka e-maili**: jeden serwer SMTP dla całego panelu (dane klientów, limity, alarmy) i edytor szablonów wiadomości z podglądem oraz wysyłką przykładu.
 
+
+### Klient bez własnej domeny
+
+W **Ustawieniach → Domena serwera** wpisz domenę lub subdomenę, którą masz (np. `klienci.mojafirma.pl`), a w jej DNS dodaj jeden rekord **A**: `*.klienci.mojafirma.pl` → IP serwera. Przycisk „Sprawdź DNS” potwierdzi, że rekord działa. Od tej chwili w kreatorze można wybrać „Bez domeny — adres na naszym serwerze”, a panel zaproponuje adres w rodzaju `anna-nowak.klienci.mojafirma.pl` (z e-maila klienta). Certyfikat SSL każdy taki adres dostaje osobno, jak zwykła domena.
+
 ## Aplikacje dla stron
 W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki strony, bazy danych, poczta) i można jednym kliknięciem zainstalować **WordPress (PL), WooCommerce, PrestaShop, OpenCart, Magento, Joomlę lub Moodle (platforma kursów online)**. Magento wymaga min. 4 GB RAM; panel sam doinstaluje OpenSearch i Composer, przeprowadzi instalację (po polsku, PLN), ustawi nginx na folder `pub/` i cron (Moodle: pliki kursów trzymane w osobnym folderze `moodledata-<domena>` poza stroną, wliczane do limitu dysku; cron co minutę), a login do panelu sklepu pokaże w karcie aplikacji. Kod pochodzi z Mage-OS — społecznościowej dystrybucji Magento Open Source, instalowanej bez kluczy Adobe. Panel sam: doinstaluje PHP z rozszerzeniami i MariaDB (jeśli ich brak), utworzy bazę i użytkownika z losowym hasłem, pobierze najnowszą wersję, wpisze konfigurację (WordPress), ustawi właściciela plików `www-data`. Dane bazy widać w karcie aplikacji (hasło ukryte, przycisk „Pokaż”). Działa też dla zwykłych użytkowników na ich domenach. Folder strony musi być pusty.
 

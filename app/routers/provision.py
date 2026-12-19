@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app import provision, siteapps
+from app import hosting, provision, siteapps
 from app.routers import domains
 from app.system import validate_domain, validate_email
 from app.users import USERNAME_RE, current_user, load_users, require_admin
@@ -30,6 +30,10 @@ class ResendIn(BaseModel):
     email: Optional[str] = None
 
 
+class BaseDomainIn(BaseModel):
+    base_domain: str = ""
+
+
 def suggest_username(domain: str) -> str:
     base = "".join(c if c.isalnum() else "_" for c in domain.lower().split(".")[0])
     if not base or not base[0].isalpha():
@@ -44,6 +48,38 @@ def suggest_username(domain: str) -> str:
     return name
 
 
+@router.get("/settings/base-domain")
+def get_base_domain(request: Request):
+    require_admin(request)
+    return {"base_domain": hosting.base_domain()}
+
+
+@router.put("/settings/base-domain")
+def put_base_domain(payload: BaseDomainIn, request: Request):
+    require_admin(request)
+    try:
+        value = hosting.set_base_domain(payload.base_domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"base_domain": value, "dns": hosting.check_dns() if value else None}
+
+
+@router.get("/settings/base-domain/check")
+def check_base_domain(request: Request):
+    require_admin(request)
+    return hosting.check_dns()
+
+
+@router.get("/subdomain-suggestion")
+def subdomain_suggestion(request: Request, hint: str = ""):
+    require_admin(request)
+    if not hosting.base_domain():
+        raise HTTPException(status_code=400, detail="Najpierw ustaw domenę serwera w Ustawieniach")
+    taken = {p.name for p in domains.NGINX_AVAILABLE.iterdir()} if domains.NGINX_AVAILABLE.exists() else set()
+    label = hosting.suggest_label(hint, taken)
+    return {"label": label, "domain": f"{label}.{hosting.base_domain()}"}
+
+
 @router.get("/defaults")
 def defaults(request: Request, domain: str = ""):
     require_admin(request)
@@ -56,7 +92,7 @@ def defaults(request: Request, domain: str = ""):
     users = [{"username": u, "email": d.get("email", ""), "role": d["role"]} for u, d in sorted(load_users().items()) if d["role"] == "user"]
     return {"username": suggestion, "users": users, "disk": provision.disk_free(),
             "apps": [{"id": k, "name": v} for k, v in provision.APP_LABELS.items()],
-            "db_engines": provision.DB_ENGINES}
+            "db_engines": provision.DB_ENGINES, "base_domain": hosting.base_domain()}
 
 
 @router.post("")
