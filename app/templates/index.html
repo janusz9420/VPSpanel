@@ -324,13 +324,132 @@
 
       <!-- VIEW: Logs -->
       <div id="view-logs" class="main-view hidden space-y-4">
-        <div class="flex gap-3">
-          <select id="logSource" class="flex-1 px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white">
-            <option value="nginx_error">Nginx Error Log</option><option value="nginx_access">Nginx Access Log</option><option value="syslog">System Log (syslog)</option><option value="mail">Poczta (mail.log)</option>
-          </select>
-          <button onclick="loadLogs()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Wczytaj logi</button>
+        <div class="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
+          <button onclick="switchLogTab('stats', this)" class="ltab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium">Statystyki</button>
+          <button onclick="switchLogTab('viewer', this)" class="ltab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Przeglądarka logów</button>
+          <button onclick="switchLogTab('alerts', this)" class="ltab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Powiadomienia o atakach</button>
         </div>
-        <pre id="logsPreview" class="p-4 rounded-xl bg-[#111113] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-96"></pre>
+
+        <!-- Stats -->
+        <div id="ltab-stats" class="ltab-view space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div class="flex gap-1 p-1 rounded-lg bg-[#111113] border border-zinc-800" id="statsRange">
+              <button data-h="1" onclick="loadMonitorStats(1)" class="px-3 py-1 rounded-md text-xs text-zinc-400">1 h</button>
+              <button data-h="24" onclick="loadMonitorStats(24)" class="px-3 py-1 rounded-md text-xs text-zinc-400">24 h</button>
+              <button data-h="168" onclick="loadMonitorStats(168)" class="px-3 py-1 rounded-md text-xs text-zinc-400">7 dni</button>
+              <button data-h="720" onclick="loadMonitorStats(720)" class="px-3 py-1 rounded-md text-xs text-zinc-400">30 dni</button>
+            </div>
+            <div class="flex items-center gap-3">
+              <span id="statsGenerated" class="text-[11px] text-zinc-500"></span>
+              <button onclick="loadMonitorStats()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+            </div>
+          </div>
+          <div id="statTiles" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
+              <h3 class="text-sm font-semibold text-white">Ruch na stronach</h3>
+              <div class="flex items-center gap-4 text-xs text-zinc-400">
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:#3b82f6"></span>Żądania poprawne</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" style="background:#ef4444"></span>Błędy (4xx/5xx)</span>
+              </div>
+            </div>
+            <div id="trafficChart" class="relative"></div>
+          </div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold text-white mb-3">Kody odpowiedzi HTTP</h3>
+            <div id="statusBar"></div>
+          </div>
+          <div id="topTables" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+        </div>
+
+        <!-- Viewer -->
+        <div id="ltab-viewer" class="ltab-view hidden">
+          <div class="grid grid-cols-1 lg:grid-cols-[230px_1fr] gap-4">
+            <div id="logSourceList" class="bg-[#111113] border border-zinc-800 rounded-xl p-2 space-y-3 h-fit"></div>
+            <div class="space-y-3 min-w-0">
+              <div class="bg-[#111113] border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center gap-2">
+                <input id="logSearch" type="search" placeholder="Szukaj w logach (np. IP, 404, error)…" onkeydown="if(event.key==='Enter')loadLogs()" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <select id="logLevel" onchange="loadLogs()" class="px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="">Wszystkie wpisy</option><option value="warn">Ostrzeżenia i błędy</option><option value="error">Tylko błędy</option>
+                </select>
+                <select id="logLines" onchange="loadLogs()" class="px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="100">100 linii</option><option value="300" selected>300 linii</option><option value="1000">1000 linii</option><option value="3000">3000 linii</option>
+                </select>
+                <label class="flex items-center gap-1.5 text-xs text-zinc-400 px-1"><input id="logAuto" type="checkbox" onchange="toggleLogAuto()" /> Na żywo (5 s)</label>
+                <button onclick="loadLogs()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+              </div>
+              <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+                <div class="px-4 py-2.5 border-b border-zinc-800 flex flex-wrap justify-between gap-2 text-xs">
+                  <span id="logTitle" class="font-medium text-white">—</span>
+                  <span id="logOrigin" class="text-zinc-500 font-mono truncate"></span>
+                </div>
+                <div id="logsPreview" class="font-mono text-[12px] leading-5 max-h-[560px] overflow-auto bg-[#09090b] py-2"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alerts -->
+        <div id="ltab-alerts" class="ltab-view hidden space-y-4">
+          <form id="alertsForm" onsubmit="saveAlerts(event)" class="space-y-4">
+            <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-4">
+              <div class="flex flex-wrap justify-between items-start gap-3">
+                <div>
+                  <h3 class="text-sm font-semibold text-white">Powiadomienia e-mail</h3>
+                  <p class="text-xs text-zinc-500 mt-1">Panel co kilka minut sprawdza logi i wysyła e-mail, gdy wykryje atak lub problem.</p>
+                </div>
+                <label class="flex items-center gap-2 text-sm text-white"><input id="alEnabled" type="checkbox" class="w-4 h-4" /> Włączone</label>
+              </div>
+              <label class="block text-xs text-zinc-400">Adresy odbiorców (po przecinku)
+                <input id="alRecipients" type="text" placeholder="admin@twojadomena.pl, ja@gmail.com" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+              </label>
+            </div>
+
+            <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+              <h3 class="text-sm font-semibold text-white">Serwer poczty wychodzącej (SMTP)</h3>
+              <p class="text-xs text-zinc-500">Domyślnie lokalny Postfix (localhost:25). Wiele firm hostingowych blokuje port 25 — wtedy podaj SMTP skrzynki, np. Gmail (smtp.gmail.com, 587, STARTTLS, hasło aplikacji).</p>
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <label class="block text-xs text-zinc-400 md:col-span-2">Serwer<input id="alHost" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="block text-xs text-zinc-400">Port<input id="alPort" type="number" min="1" max="65535" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="block text-xs text-zinc-400">Szyfrowanie
+                  <select id="alSecurity" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="none">Brak</option><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option></select>
+                </label>
+                <label class="block text-xs text-zinc-400">Login SMTP<input id="alUser" type="text" autocomplete="off" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="block text-xs text-zinc-400">Hasło SMTP<input id="alPass" type="password" autocomplete="new-password" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="block text-xs text-zinc-400 md:col-span-3">Nadawca (opcjonalnie)<input id="alSender" type="text" placeholder="panel@twojadomena.pl" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              </div>
+            </div>
+
+            <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+              <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap gap-4 items-end">
+                <h3 class="text-sm font-semibold text-white mr-auto">Co ma wywołać alarm</h3>
+                <label class="text-xs text-zinc-400">Sprawdzaj co (min)<input id="alCheck" type="number" min="1" class="mt-1 block w-24 px-2.5 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="text-xs text-zinc-400">Okno (min)<input id="alWindow" type="number" min="1" class="mt-1 block w-24 px-2.5 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <label class="text-xs text-zinc-400">Nie powtarzaj przez (min)<input id="alCooldown" type="number" min="1" class="mt-1 block w-24 px-2.5 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              </div>
+              <table class="w-full text-left text-sm">
+                <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-5 py-3 w-16">Aktywna</th><th class="px-5 py-3">Zdarzenie</th><th class="px-5 py-3 w-40">Próg (w oknie)</th></tr></thead>
+                <tbody id="alRules" class="divide-y divide-zinc-800"></tbody>
+              </table>
+            </div>
+
+            <div class="flex flex-wrap gap-2 justify-end">
+              <button type="button" onclick="checkAlertsNow()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Sprawdź teraz</button>
+              <button type="button" onclick="testAlerts()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij testowy e-mail</button>
+              <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Zapisz ustawienia</button>
+            </div>
+          </form>
+
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-zinc-800 text-sm font-semibold text-white">Historia alarmów</div>
+            <div class="max-h-80 overflow-y-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase sticky top-0"><tr><th class="px-5 py-3">Czas</th><th class="px-5 py-3">Zdarzenie</th><th class="px-5 py-3">E-mail</th></tr></thead>
+                <tbody id="alHistory" class="divide-y divide-zinc-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- VIEW: Firewall -->
@@ -452,13 +571,36 @@
       location.href = '/login';
     }
 
-    async function changePassword(e) {
+    function forcePasswordChange() {
+      document.getElementById('modalTitle').textContent = 'Ustaw własne hasło';
+      document.getElementById('modalBody').innerHTML = `
+        <p class="text-sm text-zinc-400 mb-4">Logujesz się hasłem startowym, które nadał ktoś inny. Zanim zaczniesz, ustaw własne hasło.</p>
+        <form onsubmit="changePassword(event, true)" class="space-y-3">
+          <input id="pwCurrent" type="password" autocomplete="current-password" placeholder="Obecne (startowe) hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <input id="pwNew" type="password" autocomplete="new-password" placeholder="Nowe hasło (min. 8 znaków)" minlength="8" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <input id="pwNew2" type="password" autocomplete="new-password" placeholder="Powtórz nowe hasło" minlength="8" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <div id="pwErr" class="hidden text-sm text-red-400"></div>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Ustaw hasło i przejdź do panelu</button>
+          <button type="button" onclick="logout()" class="w-full py-1.5 text-xs text-zinc-500 hover:text-zinc-300">Wyloguj</button>
+        </form>`;
+      document.querySelector('#appModal button[onclick="closeModal()"]').classList.add('hidden');
+      document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    async function changePassword(e, forced = false) {
       e.preventDefault();
       try {
+        const repeat = document.getElementById('pwNew2');
+        if (repeat && repeat.value !== document.getElementById('pwNew').value) throw new Error('Hasła się różnią');
         await api('/api/auth/password', { current_password: document.getElementById('pwCurrent').value, new_password: document.getElementById('pwNew').value });
+        if (forced) { location.reload(); return; }
         closeModal();
         showAlert('Hasło zostało zmienione.');
-      } catch (err) { showAlert(err.message, true); }
+      } catch (err) {
+        const box = document.getElementById('pwErr');
+        if (box) { box.textContent = err.message; box.classList.remove('hidden'); }
+        else showAlert(err.message, true);
+      }
     }
 
     async function loadUsers() {
@@ -469,7 +611,7 @@
         if (!res.ok) throw new Error(errText(data, 'Błąd pobierania użytkowników'));
         tbody.innerHTML = data.users.map(u => `
           <tr class="hover:bg-zinc-900/50">
-            <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(u.username)}${me && u.username === me.username ? ' <span class="text-[10px] text-zinc-500">(Ty)</span>' : ''}</td>
+            <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(u.username)}${me && u.username === me.username ? ' <span class="text-[10px] text-zinc-500">(Ty)</span>' : ''}${u.email ? `<div class="text-[11px] text-zinc-500">${escapeHtml(u.email)}</div>` : ''}${u.must_change_password ? '<div class="text-[10px] text-amber-400">czeka na zmianę hasła</div>' : ''}</td>
             <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs ${u.role === 'admin' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'}">${u.role === 'admin' ? 'Administrator' : 'Użytkownik'}</span></td>
             <td class="px-6 py-3.5 text-xs text-zinc-400">${u.role === 'admin'
               ? '<span class="text-zinc-300">Cały serwer</span> — wszystkie domeny, usługi, firewall, pliki, użytkownicy'
@@ -518,7 +660,10 @@
       document.getElementById('modalBody').innerHTML = `
         <form onsubmit="saveUser(event, ${editing ? jsArg(user.username) : 'null'})" class="space-y-3">
           <input id="userName" type="text" placeholder="Login (małe litery, cyfry, _)" ${editing ? `value="${escapeHtml(user.username)}" disabled` : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white disabled:opacity-60" />
-          <input id="userPass" type="password" autocomplete="new-password" minlength="8" placeholder="${editing ? 'Nowe hasło (zostaw puste, by nie zmieniać)' : 'Hasło (min. 8 znaków)'}" ${editing ? '' : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <input id="userEmail" type="email" placeholder="Adres e-mail (opcjonalnie)" value="${editing ? escapeHtml(user.email || '') : ''}" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <input id="userPass" type="password" autocomplete="new-password" minlength="8" placeholder="${editing ? 'Nowe hasło (zostaw puste, by nie zmieniać)' : 'Hasło startowe (min. 8 znaków)'}" ${editing ? '' : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <input id="userPass2" type="password" autocomplete="new-password" minlength="8" placeholder="Powtórz hasło" ${editing ? '' : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <p class="text-[11px] text-zinc-500 -mt-1">Użytkownik będzie musiał zmienić to hasło przy pierwszym logowaniu.</p>
           <select id="userRole" onchange="document.getElementById('userDomainsBox').classList.toggle('hidden', this.value === 'admin')" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
             <option value="user" ${!editing || user.role === 'user' ? 'selected' : ''}>Użytkownik (tylko przypisane domeny)</option>
             <option value="admin" ${editing && user.role === 'admin' ? 'selected' : ''}>Administrator (pełny dostęp)</option>
@@ -536,17 +681,19 @@
       e.preventDefault();
       const role = document.getElementById('userRole').value;
       const password = document.getElementById('userPass').value;
+      if (password !== document.getElementById('userPass2').value) { alert('Hasła się różnią — wpisz to samo hasło dwa razy.'); return; }
       const domains = [...document.querySelectorAll('.userDomainBox:checked')].map(b => b.value);
+      const email = document.getElementById('userEmail').value.trim();
       try {
         if (username) {
-          const body = { role, domains };
+          const body = { role, domains, email };
           if (password) body.password = password;
           const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
           const data = await readJson(res);
           if (!res.ok) throw new Error(errText(data, 'Błąd zapisu'));
           showAlert(`Zapisano użytkownika ${username}`);
         } else {
-          const data = await api('/api/users', { username: document.getElementById('userName').value, password, role, domains });
+          const data = await api('/api/users', { username: document.getElementById('userName').value, password, email, role, domains });
           showAlert(`Utworzono użytkownika ${data.user.username}`);
         }
         closeModal();
@@ -656,6 +803,8 @@
           h: `<form onsubmit="changePassword(event)" class="space-y-3">
                 <input id="pwCurrent" type="password" autocomplete="current-password" placeholder="Obecne hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="pwNew" type="password" autocomplete="new-password" placeholder="Nowe hasło (min. 8 znaków)" minlength="8" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="pwNew2" type="password" autocomplete="new-password" placeholder="Powtórz nowe hasło" minlength="8" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <div id="pwErr" class="hidden text-sm text-red-400"></div>
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zmień hasło</button>
               </form>`
         },
@@ -715,7 +864,8 @@
       if (view === 'databases') loadEnginesTable();
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
-      if (view === 'logs') loadLogs();
+      if (view === 'logs') { const t = currentLogTab; switchLogTab(t, document.querySelector(`.ltab-btn[onclick*="'${t}'"]`)); }
+      if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
       if (view === 'settings') loadUpdates();
@@ -1085,13 +1235,281 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
-    async function loadLogs() {
+    // ---------------- Logs & Monitoring ----------------
+    let currentLogTab = 'stats', statsHours = 24, logSource = 'nginx_access', logAutoTimer = null, logSourcesLoaded = false;
+    const fmtNum = n => Number(n || 0).toLocaleString('pl-PL');
+    const fmtBytes = b => { const u = ['B','KB','MB','GB','TB']; let i = 0; b = Number(b || 0); while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return `${b.toFixed(i ? 1 : 0)} ${u[i]}`; };
+
+    function switchLogTab(tab, btn) {
+      currentLogTab = tab;
+      document.querySelectorAll('.ltab-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`ltab-${tab}`).classList.remove('hidden');
+      document.querySelectorAll('.ltab-btn').forEach(b => b.className = 'ltab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm');
+      if (btn) btn.className = 'ltab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
+      if (tab !== 'viewer') stopLogAuto();
+      if (tab === 'stats') loadMonitorStats();
+      if (tab === 'viewer') { if (!logSourcesLoaded) loadLogSources(); else loadLogs(); }
+      if (tab === 'alerts') { loadAlerts(); loadAlertHistory(); }
+    }
+
+    function statTile(label, value, sub, tone) {
+      const tones = { bad: 'text-red-400', warn: 'text-amber-400', ok: 'text-white' };
+      return `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-4">
+        <div class="text-xs text-zinc-400">${label}</div>
+        <div class="text-2xl font-bold mt-1 ${tones[tone] || 'text-white'}">${value}</div>
+        <div class="text-[11px] text-zinc-500 mt-0.5">${sub || ''}</div></div>`;
+    }
+
+    function topTable(title, rows, keyLabel, empty, mono = true) {
+      const max = Math.max(1, ...rows.map(r => r.count));
+      const body = rows.length ? rows.map(r => `
+        <tr>
+          <td class="px-4 py-2 ${mono ? 'font-mono text-xs' : 'text-xs'} text-zinc-200 max-w-0 w-full"><div class="truncate" title="${escapeHtml(r.key)}">${escapeHtml(r.key)}</div>
+            <div class="mt-1 h-1 rounded-full bg-zinc-500/20"><div class="h-1 rounded-full" style="width:${(r.count / max * 100).toFixed(1)}%;background:#3b82f6"></div></div></td>
+          <td class="px-4 py-2 text-right text-xs text-zinc-300 whitespace-nowrap align-top">${fmtNum(r.count)}</td>
+        </tr>`).join('') : `<tr><td colspan="2" class="px-4 py-4 text-xs text-zinc-500">${empty}</td></tr>`;
+      return `<div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+        <div class="px-4 py-3 border-b border-zinc-800 text-sm font-semibold text-white">${title}</div>
+        <table class="w-full"><thead class="bg-[#09090b] text-[11px] text-zinc-500 uppercase"><tr><th class="px-4 py-2 text-left">${keyLabel}</th><th class="px-4 py-2 text-right">Ile</th></tr></thead>
+        <tbody class="divide-y divide-zinc-800">${body}</tbody></table></div>`;
+    }
+
+    function renderTraffic(tl) {
+      const el = document.getElementById('trafficChart');
+      const n = tl.requests.length;
+      const max = Math.max(1, ...tl.requests);
+      if (!tl.requests.some(Boolean)) { el.innerHTML = '<div class="py-10 text-center text-sm text-zinc-500">Brak ruchu w tym okresie (albo brak pliku access.log).</div>'; return; }
+      const H = 180, W = 100 / n;
+      const step = Math.ceil(n / 8);
+      const bars = tl.requests.map((v, i) => {
+        const err = Math.min(tl.errors[i], v), ok = v - err;
+        const hOk = ok / max * H, hErr = err / max * H;
+        return `<div class="absolute bottom-0 group" style="left:${i * W}%;width:${W}%;height:${H}px" data-i="${i}">
+          <div class="absolute inset-x-[15%] bottom-0 flex flex-col justify-end h-full">
+            ${err ? `<div style="height:${hErr}px;background:#ef4444;border-radius:4px 4px 0 0"></div>` : ''}
+            ${ok ? `<div style="height:${hOk}px;background:#3b82f6;${err ? 'margin-top:2px;' : 'border-radius:4px 4px 0 0;'}"></div>` : ''}
+          </div></div>`;
+      }).join('');
+      const labels = tl.labels.map((l, i) => i % step === 0 ? `<div class="absolute text-[10px] text-zinc-500 -translate-x-1/2 whitespace-nowrap" style="left:${(i + 0.5) * W}%">${escapeHtml(l)}</div>` : '').join('');
+      el.innerHTML = `
+        <div class="flex text-[10px] text-zinc-500 justify-between mb-1"><span>maks. ${fmtNum(max)} / ${tl.bucket_hours === 1 ? 'godz.' : 'dzień'}</span></div>
+        <div id="trafficPlot" class="relative border-b border-zinc-800" style="height:${H}px">${bars}</div>
+        <div class="relative h-5 mt-1">${labels}</div>
+        <div id="trafficTip" class="hidden absolute z-10 pointer-events-none px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white shadow-xl"></div>`;
+      const plot = document.getElementById('trafficPlot'), tip = document.getElementById('trafficTip');
+      plot.addEventListener('mousemove', e => {
+        const rect = plot.getBoundingClientRect();
+        const i = Math.min(n - 1, Math.max(0, Math.floor((e.clientX - rect.left) / rect.width * n)));
+        plot.querySelectorAll('[data-i]').forEach(b => b.style.opacity = b.dataset.i == i ? '1' : '0.55');
+        tip.innerHTML = `<div class="font-semibold mb-1">${escapeHtml(tl.labels[i])}</div><div>Żądania: <b>${fmtNum(tl.requests[i])}</b></div><div>Błędy 4xx/5xx: <b>${fmtNum(tl.errors[i])}</b></div>`;
+        tip.classList.remove('hidden');
+        const x = e.clientX - rect.left + 14;
+        tip.style.left = `${Math.min(x, rect.width - 170)}px`; tip.style.top = '20px';
+      });
+      plot.addEventListener('mouseleave', () => { tip.classList.add('hidden'); plot.querySelectorAll('[data-i]').forEach(b => b.style.opacity = '1'); });
+    }
+
+    function renderStatusBar(st) {
+      const total = Object.values(st).reduce((a, b) => a + b, 0);
+      const meta = { '2xx': ['Sukces', '#22c55e'], '3xx': ['Przekierowania', '#a1a1aa'], '4xx': ['Błędy klienta', '#f59e0b'], '5xx': ['Błędy serwera', '#ef4444'] };
+      const el = document.getElementById('statusBar');
+      if (!total) { el.innerHTML = '<div class="text-sm text-zinc-500">Brak danych.</div>'; return; }
+      el.innerHTML = `<div class="flex h-3 rounded-full overflow-hidden gap-[2px]">${Object.entries(st).filter(([, v]) => v).map(([k, v]) => `<div title="${k}: ${fmtNum(v)}" style="width:${v / total * 100}%;background:${meta[k][1]}"></div>`).join('')}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-6 gap-y-2 mt-3">${Object.entries(st).map(([k, v]) => `
+          <div class="flex items-center gap-2 text-xs"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${meta[k][1]}"></span>
+            <span class="text-zinc-400">${k} ${meta[k][0]}</span><span class="ml-auto text-zinc-200 font-medium">${fmtNum(v)} <span class="text-zinc-500">(${(v / total * 100).toFixed(1)}%)</span></span></div>`).join('')}</div>`;
+    }
+
+    async function loadMonitorStats(hours) {
+      if (hours) statsHours = hours;
+      document.querySelectorAll('#statsRange button').forEach(b => b.className = `px-3 py-1 rounded-md text-xs ${b.dataset.h == statsHours ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'}`);
+      document.getElementById('statsGenerated').textContent = 'Liczenie…';
       try {
-        const src = document.getElementById('logSource').value;
-        const res = await fetch(`/api/server/logs?source=${encodeURIComponent(src)}`);
-        const data = await readJson(res);
-        document.getElementById('logsPreview').textContent = data.content || 'Brak logów.';
-      } catch (_) {}
+        const res = await fetch(`/api/monitoring/stats?hours=${statsHours}`);
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd statystyk'));
+        document.getElementById('statsGenerated').textContent = `Stan na ${d.generated_at}`;
+        const h = d.http, err = h.statuses['4xx'] + h.statuses['5xx'];
+        const scans = h.scanners.reduce((a, x) => a + x.count, 0);
+        document.getElementById('statTiles').innerHTML = [
+          statTile('Żądania HTTP', fmtNum(h.total), `${fmtBytes(h.bytes)} wysłane`),
+          statTile('Unikalni odwiedzający (IP)', fmtNum(h.unique_ips), `${fmtNum(h.nginx_errors)} wpisów w error.log`),
+          statTile('Błędy 4xx / 5xx', `${fmtNum(h.statuses['4xx'])} / ${fmtNum(h.statuses['5xx'])}`, h.total ? `${(err / h.total * 100).toFixed(1)}% żądań` : '', h.statuses['5xx'] ? 'bad' : (err ? 'warn' : 'ok')),
+          statTile('Próby skanowania strony', fmtNum(scans), 'wp-login, .env, phpmyadmin…', scans ? 'warn' : 'ok'),
+          statTile('Nieudane logowania SSH', fmtNum(d.ssh.failed), `${d.ssh.top_ips.length} adresów IP`, d.ssh.failed ? 'bad' : 'ok'),
+          statTile('Nieudane logowania do panelu', fmtNum(d.panel.failed), `${fmtNum(d.panel.successful)} udanych`, d.panel.failed ? 'bad' : 'ok'),
+          statTile('Zablokowane przez firewall', fmtNum(d.firewall.blocked), 'UFW BLOCK', d.firewall.blocked ? 'warn' : 'ok'),
+          statTile('Udane logowania SSH', fmtNum(d.ssh.successful.length), d.ssh.successful.length ? `ostatnie: ${escapeHtml(d.ssh.successful.at(-1).user)} z ${escapeHtml(d.ssh.successful.at(-1).ip)}` : ''),
+        ].join('');
+        renderTraffic(h.timeline);
+        renderStatusBar(h.statuses);
+        document.getElementById('topTables').innerHTML = [
+          topTable('Najaktywniejsze adresy IP', h.top_ips, 'Adres IP', 'Brak ruchu.'),
+          topTable('Najczęściej odwiedzane adresy', h.top_paths, 'Ścieżka', 'Brak ruchu.'),
+          topTable('Nie znaleziono (404)', h.top_404, 'Ścieżka', 'Brak błędów 404.'),
+          topTable('Skanujący stronę', h.scanners, 'Adres IP', 'Nie wykryto skanowania.'),
+          topTable('Ataki na SSH — adresy IP', d.ssh.top_ips, 'Adres IP', 'Brak nieudanych logowań SSH.'),
+          topTable('Ataki na SSH — próbowane loginy', d.ssh.top_users, 'Login', 'Brak.'),
+          topTable('Firewall — blokowane IP', d.firewall.top_ips, 'Adres IP', 'Brak blokad (albo logowanie UFW wyłączone).'),
+          topTable('Firewall — blokowane porty', d.firewall.top_ports, 'Port', 'Brak.'),
+          topTable('Nieudane logowania do panelu', d.panel.top_ips, 'Adres IP', 'Brak.'),
+          topTable('Najczęstsze przeglądarki / boty', h.top_user_agents, 'User-Agent', 'Brak.', false),
+        ].join('');
+      } catch (err) {
+        document.getElementById('statsGenerated').textContent = '';
+        showAlert(err.message, true);
+      }
+    }
+
+    async function loadLogSources() {
+      const box = document.getElementById('logSourceList');
+      try {
+        const res = await fetch('/api/monitoring/sources');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        const groups = {};
+        d.sources.forEach(s => (groups[s.group] = groups[s.group] || []).push(s));
+        box.innerHTML = Object.entries(groups).map(([g, items]) => `
+          <div><div class="px-2 pt-1 pb-1.5 text-[10px] uppercase tracking-wider text-zinc-500">${escapeHtml(g)}</div>
+          ${items.map(s => `<button onclick="selectLogSource(${jsArg(s.key)})" data-src="${escapeHtml(s.key)}" class="log-src w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition ${s.available ? 'text-zinc-300 hover:bg-zinc-800/70' : 'text-zinc-600'}" title="${escapeHtml(s.path || 'brak')}">
+            <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${s.available ? '#22c55e' : '#52525b'}"></span><span class="truncate">${escapeHtml(s.label)}</span>
+            ${s.size ? `<span class="ml-auto text-[10px] text-zinc-500 whitespace-nowrap">${fmtBytes(s.size)}</span>` : ''}</button>`).join('')}</div>`).join('');
+        logSourcesLoaded = true;
+        selectLogSource(logSource);
+      } catch (err) { box.innerHTML = `<div class="p-3 text-xs text-red-400">${escapeHtml(err.message)}</div>`; }
+    }
+
+    function selectLogSource(key) {
+      logSource = key;
+      document.querySelectorAll('.log-src').forEach(b => {
+        b.classList.toggle('bg-zinc-800', b.dataset.src === key);
+        b.classList.toggle('text-white', b.dataset.src === key);
+      });
+      loadLogs();
+    }
+
+    function logLineClass(l) {
+      if (/\b(emerg|alert|crit|fatal|error|failed|failure|denied|\[UFW BLOCK\])\b|" 5\d\d |FAIL /i.test(l)) return 'text-red-400';
+      if (/\b(warn|warning|notice|invalid)\b|" 4\d\d /i.test(l)) return 'text-amber-400';
+      return 'text-zinc-300';
+    }
+
+    async function loadLogs() {
+      const box = document.getElementById('logsPreview');
+      const search = document.getElementById('logSearch').value.trim();
+      const params = new URLSearchParams({ source: logSource, lines: document.getElementById('logLines').value, level: document.getElementById('logLevel').value, search });
+      try {
+        const res = await fetch(`/api/monitoring/logs?${params}`);
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd odczytu logów'));
+        const src = document.querySelector(`.log-src[data-src="${CSS.escape(logSource)}"]`);
+        document.getElementById('logTitle').textContent = `${src ? src.textContent.trim().replace(/\s+\d[\d.,]*\s*[KMGT]?B$/, '') : logSource} — ${d.lines.length} linii`;
+        document.getElementById('logOrigin').textContent = d.origin || '';
+        if (!d.lines.length) { box.innerHTML = `<div class="px-4 py-6 text-sm text-zinc-500 font-sans">${escapeHtml(d.note || (search ? 'Nic nie pasuje do wyszukiwania.' : 'Log jest pusty.'))}</div>`; return; }
+        const rx = search ? new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null;
+        const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+        box.innerHTML = d.lines.map((l, i) => {
+          let html = escapeHtml(l);
+          if (rx) html = html.replace(new RegExp(escapeHtml(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark class="bg-amber-400/30 text-inherit rounded px-0.5">${m}</mark>`);
+          return `<div class="flex hover:bg-zinc-800/40 px-2"><span class="select-none w-12 shrink-0 text-right pr-3 text-zinc-600">${i + 1}</span><span class="whitespace-pre-wrap break-all ${logLineClass(l)}">${html}</span></div>`;
+        }).join('');
+        if (stick || !logAutoTimer) box.scrollTop = box.scrollHeight;
+      } catch (err) { box.innerHTML = `<div class="px-4 py-6 text-sm text-red-400 font-sans whitespace-pre-wrap">${escapeHtml(err.message)}</div>`; }
+    }
+
+    function toggleLogAuto() {
+      stopLogAuto();
+      if (document.getElementById('logAuto').checked) logAutoTimer = setInterval(loadLogs, 5000);
+    }
+    function stopLogAuto() {
+      if (logAutoTimer) { clearInterval(logAutoTimer); logAutoTimer = null; }
+      const cb = document.getElementById('logAuto'); if (cb) cb.checked = false;
+    }
+
+    function alertsFormData() {
+      const rules = {};
+      document.querySelectorAll('#alRules tr[data-rule]').forEach(tr => {
+        rules[tr.dataset.rule] = { enabled: tr.querySelector('input[type=checkbox]').checked, threshold: parseInt(tr.querySelector('input[type=number]').value, 10) || 1 };
+      });
+      return {
+        enabled: document.getElementById('alEnabled').checked,
+        recipients: document.getElementById('alRecipients').value.split(/[,;\s]+/).filter(Boolean),
+        smtp: {
+          host: document.getElementById('alHost').value, port: parseInt(document.getElementById('alPort').value, 10) || 25,
+          security: document.getElementById('alSecurity').value, username: document.getElementById('alUser').value,
+          password: document.getElementById('alPass').value || null, sender: document.getElementById('alSender').value,
+        },
+        check_minutes: parseInt(document.getElementById('alCheck').value, 10) || 5,
+        window_minutes: parseInt(document.getElementById('alWindow').value, 10) || 15,
+        cooldown_minutes: parseInt(document.getElementById('alCooldown').value, 10) || 60,
+        rules,
+      };
+    }
+
+    async function loadAlerts() {
+      try {
+        const res = await fetch('/api/monitoring/alerts');
+        const c = await readJson(res);
+        if (!res.ok) throw new Error(errText(c, 'Błąd'));
+        document.getElementById('alEnabled').checked = c.enabled;
+        document.getElementById('alRecipients').value = c.recipients.join(', ');
+        document.getElementById('alHost').value = c.smtp.host;
+        document.getElementById('alPort').value = c.smtp.port;
+        document.getElementById('alSecurity').value = c.smtp.security;
+        document.getElementById('alUser').value = c.smtp.username;
+        document.getElementById('alPass').value = '';
+        document.getElementById('alPass').placeholder = c.smtp.has_password ? '•••••• (zapisane — wpisz, by zmienić)' : '';
+        document.getElementById('alSender').value = c.smtp.sender;
+        document.getElementById('alCheck').value = c.check_minutes;
+        document.getElementById('alWindow').value = c.window_minutes;
+        document.getElementById('alCooldown').value = c.cooldown_minutes;
+        document.getElementById('alRules').innerHTML = Object.entries(c.rules).map(([k, r]) => `
+          <tr data-rule="${escapeHtml(k)}"><td class="px-5 py-2.5"><input type="checkbox" class="w-4 h-4" ${r.enabled ? 'checked' : ''} /></td>
+          <td class="px-5 py-2.5 text-sm text-zinc-200">${escapeHtml(r.label)}</td>
+          <td class="px-5 py-2.5"><input type="number" min="1" value="${r.threshold}" class="w-28 px-2.5 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></td></tr>`).join('');
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function saveAlerts(e) {
+      e.preventDefault();
+      try {
+        const res = await fetch('/api/monitoring/alerts', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(alertsFormData()) });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd zapisu'));
+        showAlert(d.alerts.enabled ? 'Zapisano. Powiadomienia są włączone.' : 'Zapisano. Powiadomienia są wyłączone.');
+        loadAlerts();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function testAlerts() {
+      try {
+        showAlert('Wysyłanie testowego e-maila…');
+        const d = await api('/api/monitoring/alerts/test', alertsFormData());
+        showAlert(`Wysłano testowy e-mail do: ${d.recipients.join(', ')}. Sprawdź skrzynkę (także spam).`);
+        loadAlerts();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function checkAlertsNow() {
+      try {
+        const d = await api('/api/monitoring/alerts/check', {});
+        showAlert(d.alerts.length ? `Wykryto ${d.alerts.length} zdarzeń — szczegóły w historii alarmów.` : 'Nic nie przekroczyło progów (lub alarm był niedawno wysłany).');
+        loadAlertHistory();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadAlertHistory() {
+      const tbody = document.getElementById('alHistory');
+      try {
+        const res = await fetch('/api/monitoring/alerts/history');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        tbody.innerHTML = d.entries.length ? d.entries.map(e => `
+          <tr class="align-top"><td class="px-5 py-2.5 text-xs text-zinc-400 whitespace-nowrap">${escapeHtml(e.time)}</td>
+          <td class="px-5 py-2.5 text-xs text-zinc-200 whitespace-pre-wrap">${escapeHtml(e.text)}</td>
+          <td class="px-5 py-2.5 text-xs whitespace-nowrap">${e.sent ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400">Wysłano</span>' : `<span class="px-2 py-0.5 rounded bg-red-500/15 text-red-400" title="${escapeHtml(e.error)}">Błąd wysyłki</span><div class="mt-1 text-[11px] text-red-400 whitespace-pre-wrap max-w-xs">${escapeHtml(e.error)}</div>`}</td></tr>`).join('')
+          : '<tr><td colspan="3" class="px-5 py-5 text-sm text-zinc-500">Jeszcze nie było alarmów.</td></tr>';
+      } catch (err) { tbody.innerHTML = `<tr><td colspan="3" class="px-5 py-5 text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`; }
     }
 
     async function loadUpdates() {
@@ -1172,6 +1590,8 @@
         me = await readJson(res);
       } catch (_) { return; }
       document.getElementById('meName').textContent = me.username;
+      if (me.role !== 'admin') document.body.classList.add('role-user');
+      if (me.must_change_password) { forcePasswordChange(); return; }
       document.getElementById('meRole').textContent = me.role === 'admin' ? 'admin' : 'użytkownik';
       if (me.role !== 'admin') {
         document.body.classList.add('role-user');

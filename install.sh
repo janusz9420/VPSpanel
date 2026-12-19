@@ -31,13 +31,23 @@ echo "[4/4] Generowanie certyfikatu SSL, danych logowania i uruchamianie usługi
 mkdir -p "${INSTALL_DIR}/certs"
 SERVER_IP=$(hostname -I | awk '{print $1}')
 
-CRED_FILE="/etc/vps-panel/credentials"
-if [[ ! -f "${CRED_FILE}" ]]; then
-  mkdir -p /etc/vps-panel
-  PANEL_PASS=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)
-  ( umask 077; echo "admin:${PANEL_PASS}" > "${CRED_FILE}" )
+# Console helper to set / reset a panel password (hidden input, stored as a hash only).
+cat > /usr/local/bin/vps-panel-passwd <<'EOS'
+#!/bin/sh
+if [ "$(id -u)" -ne 0 ]; then echo "Uruchom jako root: sudo vps-panel-passwd [login]"; exit 1; fi
+cd /opt/vps-panel && exec /opt/vps-panel/.venv/bin/python -m app.cli passwd "${1:-admin}"
+EOS
+chmod 755 /usr/local/bin/vps-panel-passwd
+mkdir -p /etc/vps-panel && chmod 700 /etc/vps-panel
+
+ADMIN_PASSWORD_SET=0
+if [[ ! -f /etc/vps-panel/users.json ]]; then
+  echo ""
+  echo "Ustaw hasło administratora panelu (login: admin). Hasło nie będzie wyświetlane ani zapisane jawnym tekstem."
+  if (exec </dev/tty) 2>/dev/null; then
+    if /usr/local/bin/vps-panel-passwd admin </dev/tty; then ADMIN_PASSWORD_SET=1; fi
+  fi
 fi
-chmod 600 "${CRED_FILE}"
 
 if [[ ! -f "${INSTALL_DIR}/certs/cert.pem" ]]; then
 openssl req -x509 -newkey rsa:2048 -nodes \
@@ -63,7 +73,11 @@ fi
 echo ""
 echo "Instalacja zakończona! VPS Panel działa jako usługa systemowa."
 echo "Otwórz w przeglądarce: https://${SERVER_IP}:8080"
-echo "Login:  $(cut -d: -f1 "${CRED_FILE}")"
-echo "Hasło:  $(cut -d: -f2- "${CRED_FILE}")"
-echo "(to hasło startowe — zmień je po zalogowaniu: Zmień hasło w lewym dolnym rogu panelu)"
+echo "Login:  admin"
+if [[ "${ADMIN_PASSWORD_SET}" == "1" ]]; then
+  echo "Hasło: to, które przed chwilą ustawiłeś."
+else
+  echo "Hasło: ustaw je teraz poleceniem:  sudo vps-panel-passwd admin"
+fi
+echo "Zmiana / reset hasła z konsoli w każdej chwili: sudo vps-panel-passwd <login>"
 echo "Sprawdź status: systemctl status vps-panel"

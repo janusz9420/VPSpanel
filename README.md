@@ -19,21 +19,30 @@ curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh 
 Po zakończeniu skrypt automatycznie pobierze repozytorium do `/opt/vps-panel`, wygeneruje certyfikat SSL, uruchomi usługę `vps-panel` w `systemd` i wyświetli adres `https://<IP-TWOJEGO-SERWERA>:8080`.
 
 ## Logowanie i konta użytkowników
-Panel wymaga zalogowania (strona `/login`). Instalator tworzy konto **admin** z losowym hasłem i wypisuje je na końcu instalacji. Hasło startowe jest też w pliku dostępnym tylko dla roota:
+Panel wymaga zalogowania (strona `/login`). Podczas instalacji instalator **pyta o hasło administratora** (login `admin`). Hasło nie jest wyświetlane ani zapisywane jawnym tekstem — w `/etc/vps-panel/users.json` trafia tylko jego hash (PBKDF2).
+
+Ustawienie lub reset hasła z konsoli serwera (np. gdy zapomnisz hasła):
 
 ```bash
-sudo cat /etc/vps-panel/credentials
+sudo vps-panel-passwd admin
 ```
 
-Po zalogowaniu zmień hasło przyciskiem **Zmień hasło** w lewym dolnym rogu. Plik `credentials` służy tylko do pierwszego uruchomienia — później konta są w `/etc/vps-panel/users.json` (hasła jako hashe PBKDF2).
-
 W zakładce **Użytkownicy** administrator może:
-- dodawać konta **administratorów** (pełny dostęp),
-- dodawać konta **użytkowników** i przypisywać im domeny. Użytkownik widzi tylko swoje domeny i może nimi zarządzać: SSL, DNS, poczta, FTP, instalacja aplikacji. Może też tworzyć bazy danych i konta FTP, których nazwa zaczyna się od `jegologin_`. Nie ma dostępu do usług, firewalla, plików serwera, kontenerów, kopii ani aktualizacji.
+- dodawać konta **administratorów** (pełny dostęp) i **użytkowników** z przypisanymi domenami oraz adresem e-mail,
+- widzieć, kto ma jaki dostęp, kiedy i skąd ostatnio się logował,
+- przeglądać **historię logowań** (udane i nieudane próby, IP, przeglądarka).
 
-Po 10 nieudanych próbach logowania adres IP jest blokowany na 5 minut.
+Użytkownik widzi tylko swoje domeny i może nimi zarządzać: SSL, DNS, poczta, FTP, instalacja aplikacji. Może też tworzyć bazy danych i konta FTP, których nazwa zaczyna się od `jegologin_`.
 
-> Zapomniane hasło admina: usuń `/etc/vps-panel/users.json`, wpisz nowe hasło do `/etc/vps-panel/credentials` (`admin:noweHaslo`) i zrób `sudo systemctl restart vps-panel` (uwaga: to usuwa też pozostałe konta).
+Hasło nadane przez administratora (nowe konto, reset) trzeba **zmienić przy pierwszym logowaniu**. Po 10 nieudanych próbach logowania adres IP jest blokowany na 5 minut.
+
+## Logi, statystyki i powiadomienia o atakach
+Zakładka **Logi i Monitoring**:
+- **Statystyki** (1 h / 24 h / 7 dni / 30 dni): ruch na stronach, kody HTTP, najaktywniejsze IP, błędy 404, próby skanowania (wp-login, .env, phpmyadmin…), ataki na SSH, blokady firewalla, nieudane logowania do panelu.
+- **Przeglądarka logów**: nginx, PHP-FPM, Certbot, SSH/sudo, UFW, Fail2ban, logowania do panelu, syslog, jądro, usługa panelu, MySQL, PostgreSQL, poczta, Docker — z wyszukiwaniem, filtrem błędów i podglądem na żywo.
+- **Powiadomienia o atakach**: e-mail po przekroczeniu progów (np. 5 nieudanych logowań do panelu w 15 min). Działa przez lokalnego Postfixa albo dowolny serwer SMTP (np. Gmail z hasłem aplikacji). Przycisk „Wyślij testowy e-mail” sprawdza konfigurację.
+
+> Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
 
 ## Aktualizacja panelu (Auto-Update)
 Po instalacji każdą nową wersję z GitHuba możesz wgrać **bezpośrednio z poziomu panelu**:

@@ -13,7 +13,7 @@ from app.auth import (
     make_session,
     register_failure,
 )
-from app.system import validate_domain
+from app.system import validate_domain, validate_email
 from app.users import (
     ROLES,
     current_user,
@@ -45,11 +45,13 @@ class PasswordChange(BaseModel):
 class UserCreate(BaseModel):
     username: str
     password: str
+    email: str = ""
     role: str = "user"
     domains: List[str] = []
 
 
 class UserUpdate(BaseModel):
+    email: Optional[str] = None
     role: Optional[str] = None
     domains: Optional[List[str]] = None
     password: Optional[str] = None
@@ -57,6 +59,13 @@ class UserUpdate(BaseModel):
 
 def _bad(e: ValueError):
     raise HTTPException(status_code=400, detail=str(e))
+
+
+def _clean_email(email: str) -> str:
+    try:
+        return validate_email(email) if email.strip() else ""
+    except ValueError as e:
+        _bad(e)
 
 
 def _clean_domains(domains: List[str]) -> List[str]:
@@ -120,8 +129,11 @@ def change_own_password(payload: PasswordChange, request: Request):
         validate_new_password(payload.new_password)
     except ValueError as e:
         _bad(e)
+    if verify_password(payload.new_password, user["password"]):
+        raise HTTPException(status_code=400, detail="Nowe hasło musi być inne niż obecne")
     user["password"] = hash_password(payload.new_password)
     user["session_version"] = user.get("session_version", 1) + 1
+    user["must_change_password"] = False
     save_users(users)
     resp = JSONResponse({"status": "password_changed"})
     resp.set_cookie(SESSION_COOKIE, make_session(username, user["session_version"]), max_age=SESSION_TTL,
@@ -158,9 +170,11 @@ def create_user(payload: UserCreate, request: Request):
         raise HTTPException(status_code=409, detail=f"Użytkownik {username} już istnieje")
     users[username] = {
         "password": hash_password(payload.password),
+        "email": _clean_email(payload.email),
         "role": payload.role,
         "domains": _clean_domains(payload.domains),
         "session_version": 1,
+        "must_change_password": True,  # the admin knows it, so the user must pick their own
     }
     save_users(users)
     return {"status": "created", "user": public_view(username, users[username])}
@@ -187,13 +201,18 @@ def update_user(username: str, payload: UserUpdate, request: Request):
         user["role"] = payload.role
     if payload.domains is not None:
         user["domains"] = _clean_domains(payload.domains)
+    if payload.email is not None:
+        user["email"] = _clean_email(payload.email)
     if payload.password:
         try:
             validate_new_password(payload.password)
         except ValueError as e:
             _bad(e)
+        is_self = username == current_user(request)["username"]
         user["password"] = hash_password(payload.password)
-        user["session_version"] = user.get("session_version", 1) + 1
+        if not is_self:  # log the other person out; keep the admin's own session
+            user["session_version"] = user.get("session_version", 1) + 1
+        user["must_change_password"] = not is_self
     save_users(users)
     return {"status": "updated", "user": public_view(username, user)}
 

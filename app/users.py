@@ -1,9 +1,10 @@
 """Panel accounts: admins (full access) and users limited to assigned domains.
 
 Stored in <PANEL_CONFIG_DIR>/users.json (root-only, 0600). Passwords are
-PBKDF2-SHA256 hashes. On first start the store is seeded with the admin from
-<PANEL_CONFIG_DIR>/credentials (written by install.sh), or a random admin
-password is generated and printed to the service log.
+PBKDF2-SHA256 hashes; no plaintext password is ever written or logged.
+The admin password is set with `sudo vps-panel-passwd admin` (install.sh asks
+for it). A legacy plaintext <PANEL_CONFIG_DIR>/credentials file from older
+versions is migrated to a hash and deleted.
 """
 import base64
 import hashlib
@@ -69,22 +70,48 @@ def validate_new_password(password: str) -> str:
     return password
 
 
-def _seed() -> Dict[str, dict]:
+def _new_user(password: str, role: str, domains: Optional[List[str]] = None, must_change: bool = True) -> dict:
+    return {
+        "password": hash_password(password),
+        "role": role,
+        "domains": domains or [],
+        "session_version": 1,
+        "must_change_password": must_change,
+    }
+
+
+def _seed(quiet: bool = False) -> Dict[str, dict]:
     if CREDENTIALS_FILE.exists():
+        # legacy plaintext file from an older install: hash it, then delete it
         user, _, password = CREDENTIALS_FILE.read_text(encoding="utf-8").strip().partition(":")
-    else:
-        user, password = "admin", secrets.token_urlsafe(18)
-        _write_private(CREDENTIALS_FILE, f"{user}:{password}\n")
-        print(f"[vps-panel] Wygenerowano konto administratora: {user} / {password} (zapisane w {CREDENTIALS_FILE})", flush=True)
-    if not user or not password:
-        raise RuntimeError(f"Niepoprawny plik {CREDENTIALS_FILE} (oczekiwano login:hasło)")
-    return {user: {"password": hash_password(password), "role": "admin", "domains": [], "session_version": 1}}
+        if user and password:
+            users = {user: _new_user(password, "admin", must_change=True)}
+            _write_private(USERS_FILE, json.dumps(users, indent=2))
+            CREDENTIALS_FILE.unlink()
+            if not quiet:
+                print(f"[vps-panel] Przeniesiono hasło z {CREDENTIALS_FILE} do bazy kont (hash) i usunięto plik z jawnym hasłem.", flush=True)
+            return users
+    # Nobody knows this random password: the admin must set one from the console.
+    users = {"admin": _new_user(secrets.token_urlsafe(32), "admin", must_change=True)}
+    if not quiet:
+        print("[vps-panel] Utworzono konto 'admin' bez znanego hasła. Ustaw je poleceniem: sudo vps-panel-passwd admin", flush=True)
+    return users
 
 
-def load_users() -> Dict[str, dict]:
+def load_users(quiet: bool = False) -> Dict[str, dict]:
     with _lock:
-        if not USERS_FILE.exists():
-            users = _seed()
+        if not USERS_FILE.exists() or CREDENTIALS_FILE.exists():
+            if USERS_FILE.exists():
+                # Leftover plaintext file from an older version: the password in it
+                # (also printed to the log back then) must be changed, then delete it.
+                users = json.loads(USERS_FILE.read_text(encoding="utf-8"))
+                name, _, leaked = CREDENTIALS_FILE.read_text(encoding="utf-8").strip().partition(":")
+                if name in users and leaked and verify_password(leaked, users[name]["password"]):
+                    users[name]["must_change_password"] = True
+                    _write_private(USERS_FILE, json.dumps(users, indent=2))
+                CREDENTIALS_FILE.unlink()
+                return users
+            users = _seed(quiet)
             _write_private(USERS_FILE, json.dumps(users, indent=2))
             return users
         return json.loads(USERS_FILE.read_text(encoding="utf-8"))
@@ -104,8 +131,10 @@ def public_view(username: str, user: dict) -> dict:
     return {
         "username": username,
         "role": user["role"],
+        "email": user.get("email", ""),
         "domains": sorted(user.get("domains", [])),
         "last_login": user.get("last_login", ""),
+        "must_change_password": bool(user.get("must_change_password")),
         "last_login_ip": user.get("last_login_ip", ""),
     }
 

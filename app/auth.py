@@ -44,6 +44,9 @@ USER_ALLOWED = [
 ]
 USER_ALLOWED_RE = [(m, re.compile(f"^{p}$")) for m, p in USER_ALLOWED]
 
+# Until the initial password is changed, only these calls are allowed.
+MUST_CHANGE_ALLOWED = {("GET", "/"), ("GET", "/api/auth/me"), ("POST", "/api/auth/password"), ("POST", "/api/auth/logout")}
+
 
 def _secret() -> bytes:
     if not SECRET_FILE.exists():
@@ -125,6 +128,9 @@ class SessionAuthMiddleware(BaseHTTPMiddleware):
             if path.startswith("/api/"):
                 return JSONResponse({"detail": "Wymagane logowanie"}, status_code=401)
             return RedirectResponse("/login", status_code=303)
+
+        if user.get("must_change_password") and (method, path) not in MUST_CHANGE_ALLOWED:
+            return JSONResponse({"detail": "Najpierw zmień hasło startowe."}, status_code=403)
 
         if user["role"] != "admin" and not _user_may_call(method, path):
             return JSONResponse({"detail": "Brak uprawnień (tylko administrator)"}, status_code=403)
