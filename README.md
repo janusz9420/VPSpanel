@@ -8,14 +8,14 @@ Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
 - **Strefy DNS, Poczta i FTP**: rekordy DNS w **Bind9**, skrzynki w **Postfix** oraz konta **FTP** przypisane do konkretnej domeny.
 - **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron**, **UFW** i usługi `systemd`.
 
-## Szybka instalacja (1 linia)
+## Szybka autoinstalacja (1 linia, z dowolnego miejsca)
 Uruchom na swoim serwerze Ubuntu / Debian jako `root` (lub z `sudo`):
 
 ```bash
-git clone https://github.com/janusz9420/VPSpanel.git && cd VPSpanel && chmod +x install.sh && sudo ./install.sh
+curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash
 ```
 
-Po zakończeniu skrypt wyświetli dokładny adres (`http://<IP-TWOJEGO-SERWERA>:8080`) i uruchomi panel jako usługę `vps-panel` w `systemd`.
+Po zakończeniu skrypt automatycznie pobierze repozytorium do `/opt/vps-panel`, wygeneruje certyfikat SSL, uruchomi usługę `vps-panel` w `systemd` i wyświetli adres `https://<IP-TWOJEGO-SERWERA>:8080`.
 
 ## Otwarcie portu w zaporze (UFW)
 Jeśli port `8080` jest zablokowany przez zaporę:

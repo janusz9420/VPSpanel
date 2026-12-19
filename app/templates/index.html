@@ -320,6 +320,7 @@
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
             <div class="flex gap-2">
+              <button onclick="updatePanelGit()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj panel z GitHuba</button>
               <button onclick="loadUpdates()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Sprawdź aktualizacje</button>
               <button onclick="upgradePkg('all')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj wszystko</button>
             </div>
@@ -782,6 +783,14 @@
         await api('/api/server/updates/upgrade', { package: pkg });
         showAlert(`Zaktualizowano: ${pkg}!`);
         loadUpdates();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function updatePanelGit() {
+      try {
+        showAlert('Pobieranie aktualizacji panelu z GitHuba...');
+        await api('/api/server/panel-update', {});
+        showAlert('Panel zaktualizowany i zrestartowany! Odśwież stronę.');
       } catch (err) { showAlert(err.message, true); }
     }
 

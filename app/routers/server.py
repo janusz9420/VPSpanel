@@ -189,3 +189,14 @@ def run_upgrade(payload: UpgradeRequest):
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
     return {"status": "updated", "package": payload.package}
+
+
+@router.post("/panel-update")
+def update_panel_from_git():
+    res = run_cmd([
+        "bash", "-c",
+        "git -C /opt/vps-panel fetch origin && git -C /opt/vps-panel reset --hard origin/main && /opt/vps-panel/.venv/bin/pip install -r /opt/vps-panel/requirements.txt && systemctl restart vps-panel"
+    ], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"status": "panel_updated"}
