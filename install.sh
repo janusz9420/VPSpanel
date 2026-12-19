@@ -29,7 +29,12 @@ systemctl enable --now vps-panel
 if command -v ufw >/dev/null 2>&1; then
   ufw allow 8080/tcp || true
 fi
+if command -v iptables >/dev/null 2>&1; then
+  iptables -I INPUT -p tcp --dport 8080 -j ACCEPT || true
+fi
 
+SERVER_IP=$(hostname -I | awk '{print $1}')
 echo ""
-echo "Instalacja zakończona! VPS Panel działa jako usługa systemowa na porcie 8080."
+echo "Instalacja zakończona! VPS Panel działa jako usługa systemowa."
+echo "Otwórz w przeglądarce: http://${SERVER_IP}:8080"
 echo "Sprawdź status: systemctl status vps-panel"
