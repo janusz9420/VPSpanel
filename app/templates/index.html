@@ -283,6 +283,7 @@
           <p class="text-xs text-zinc-500">Instalacja jednym kliknięciem. Trwa zwykle 1–5 minut, status odświeża się sam.</p>
           <button onclick="loadAppStore()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
         </div>
+        <div id="appStoreTabs" class="flex flex-wrap gap-1 border-b border-zinc-800"></div>
         <div id="appStoreGroups" class="space-y-6"><div class="text-sm text-zinc-500">Ładowanie…</div></div>
       </div>
 
@@ -1759,32 +1760,48 @@
 
     let appStorePoll = null;
     const APP_GROUPS = { db: 'Bazy danych i cache', dev: 'Języki i narzędzia', server: 'Serwer i bezpieczeństwo' };
-    async function loadAppStore() {
+    let appStoreTab = 'sites', appStoreCache = null;
+    async function loadAppStore(useCache = false) {
       try {
-        const res = await fetch('/api/appstore');
-        const d = await readJson(res);
-        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        let d = useCache && appStoreCache;
+        if (!d) {
+          const res = await fetch('/api/appstore');
+          d = await readJson(res);
+          if (!res.ok) throw new Error(errText(d, 'Błąd'));
+          appStoreCache = d;
+        }
         const installedNames = new Set(d.components.filter(c => c.installed).map(c => c.name));
         if (!siteApps) { const ra = await fetch('/api/sites/apps'); siteApps = (await readJson(ra)).apps || []; }
-        const sitesHtml = `<div><h3 class="text-sm font-semibold text-white mb-1">Aplikacje dla stron</h3><p class="text-xs text-zinc-500 mb-3">Instalowane na wybranej domenie — razem z bazą danych.</p>
+        const sitesHtml = `<div><p class="text-xs text-zinc-500 mb-3">Instalowane na wybranej domenie — razem z bazą danych.</p>
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${siteApps.map(a => `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
             <div><div class="flex items-center gap-2"><span class="font-semibold text-white">${escapeHtml(a.name)}</span><span class="px-1.5 py-0.5 rounded text-[10px] ${APP_ICON_BG[a.kind] || ''}">${escapeHtml(a.kind)}</span></div><p class="text-xs text-zinc-400 mt-1">${escapeHtml(a.desc)}</p></div>
             <div class="mt-4"><button onclick="pickDomainForApp(${jsArg(a.id)}, ${jsArg(a.name)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj na domenie…</button></div></div>`).join('')}</div></div>`;
-        document.getElementById('appStoreGroups').innerHTML = sitesHtml + Object.entries(APP_GROUPS).map(([g, title]) => `
-          <div><h3 class="text-sm font-semibold text-white mb-3">${title}</h3>
+        const tabs = [['sites', 'Aplikacje dla stron', 0], ...Object.entries(APP_GROUPS).map(([g, title]) =>
+          [g, title, d.components.filter(c => c.group === g && c.updates && c.updates.length).length])];
+        if (!tabs.some(t => t[0] === appStoreTab)) appStoreTab = 'sites';
+        document.getElementById('appStoreTabs').innerHTML = tabs.map(([g, title, upd]) => `<button onclick="appStoreTab=${jsArg(g)}; loadAppStore(true)"
+          class="px-4 py-2 -mb-px border-b-2 text-sm ${g === appStoreTab ? 'border-white text-white font-medium' : 'border-transparent text-zinc-400 hover:text-white'}">${escapeHtml(title)}${upd ? ` <span class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/20 text-amber-400">${upd}</span>` : ''}</button>`).join('');
+        const groupHtml = g => `
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${d.components.filter(c => c.group === g).map(c => {
             const blocked = !c.installed && c.conflicts.find(n => installedNames.has(n));
+            const upd = c.updates || [];
             let action;
             if (c.job === 'running') action = '<span class="px-2.5 py-1 rounded text-xs bg-sky-500/15 text-sky-400">Instalowanie…</span>';
+            else if (c.installed && upd.length) action = `<span class="px-2.5 py-1 rounded text-xs bg-amber-500/15 text-amber-400">Dostępna aktualizacja</span>
+              <button onclick="upgradeComponent(${jsArg(c.id)}, ${jsArg(c.name)})" class="ml-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Aktualizuj</button>`;
             else if (c.installed) action = '<span class="px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowane ✓</span>';
             else if (blocked) action = `<span class="px-2.5 py-1 rounded text-xs bg-zinc-500/15 text-zinc-400">Niedostępne — jest ${escapeHtml(blocked)}</span>`;
             else action = `<button onclick="installComponent(${jsArg(c.id)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>`;
             const extra = c.job === 'error' ? `<div class="mt-2 text-[11px] text-red-400 whitespace-pre-wrap max-h-32 overflow-auto">${escapeHtml(c.error)}</div>`
               : (c.notes.length ? `<div class="mt-2 text-[11px] text-zinc-400">${c.notes.map(escapeHtml).join('<br>')}</div>` : '');
-            return `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
-              <div><div class="font-semibold text-white">${escapeHtml(c.name)}</div><p class="text-xs text-zinc-400 mt-1">${escapeHtml(c.desc)}</p>${extra}</div>
+            const ver = c.installed && c.version ? `<div class="mt-1 text-[11px] text-zinc-500">wersja <span translate="no">${escapeHtml(c.version)}</span></div>` : '';
+            const updList = upd.length ? `<details class="mt-2 text-[11px]"><summary class="cursor-pointer text-amber-400">Pakiety do aktualizacji (${upd.length})</summary>
+              <div class="mt-1 space-y-0.5 text-zinc-400" translate="no">${upd.map(p => `<div>${escapeHtml(p.name)}: ${escapeHtml(p.from || '—')} → ${escapeHtml(p.to)}${p.security ? ' <span class="text-amber-400">security</span>' : ''}</div>`).join('')}</div></details>` : '';
+            return `<div class="bg-[#111113] border ${upd.length ? 'border-amber-500/40' : 'border-zinc-800'} rounded-xl p-5 flex flex-col justify-between">
+              <div><div class="font-semibold text-white">${escapeHtml(c.name)}</div>${ver}<p class="text-xs text-zinc-400 mt-1">${escapeHtml(c.desc)}</p>${updList}${extra}</div>
               <div class="mt-4">${action}</div></div>`;
-          }).join('')}</div></div>`).join('');
+          }).join('')}</div>`;
+        document.getElementById('appStoreGroups').innerHTML = appStoreTab === 'sites' ? sitesHtml : groupHtml(appStoreTab);
         clearTimeout(appStorePoll);
         if (d.components.some(c => c.job === 'running')) appStorePoll = setTimeout(() => { if (!document.getElementById('view-appstore').classList.contains('hidden')) loadAppStore(); }, 4000);
       } catch (err) { document.getElementById('appStoreGroups').innerHTML = `<div class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</div>`; }
@@ -1802,6 +1819,12 @@
           <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Instaluj</button>
         </form>` : '<p class="text-sm text-zinc-400">Najpierw utwórz domenę w zakładce „Strony i Domeny”.</p>';
       document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    async function upgradeComponent(id, name) {
+      if (!confirm(`Zaktualizować ${name}? Usługa może się na chwilę zrestartować.`)) return;
+      try { await api('/api/appstore/upgrade', { id }); showAlert(`Aktualizowanie: ${name}…`); loadAppStore(); }
+      catch (err) { showAlert(err.message, true); }
     }
 
     async function installComponent(id) {

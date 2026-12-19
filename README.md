@@ -7,8 +7,8 @@ A lightweight management panel for Linux servers (Ubuntu / Debian), built on **F
 ## Features
 - **Websites and domains**: a separate hosting account for every domain, automatic setup (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) and free **SSL (Let's Encrypt)**.
 - **Quick site for a client**: domain, panel account, database, FTP and an app in one step; the login details go to the client by e-mail only.
-- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations.
-- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server, Fail2ban, Certbot.
+- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations.
+- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server, Fail2ban, Certbot.
 - **Databases, DNS, mail, FTP**: MySQL/MariaDB/PostgreSQL databases, DNS zones in **Bind9**, mailboxes in **Postfix**, **FTP** accounts locked to the site's folder.
 - **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
 - **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
@@ -61,7 +61,6 @@ In a domain, the **Przegląd i aplikacje** tab shows used space (files, database
 |---|---|---|
 | WordPress, WooCommerce | website / blog / shop | Polish edition, `wp-config.php` written automatically |
 | PrestaShop, OpenCart | shop | finishes with a setup wizard in the browser |
-| Magento | large shop | at least 4 GB RAM; the panel adds OpenSearch and Composer, installs in Polish with PLN; code from Mage-OS (Magento Open Source without Adobe keys) |
 | Joomla | website / CMS | setup wizard in the browser |
 | Moodle | online courses | admin account ready; course files in `moodledata-<domain>` outside the web root |
 | Nextcloud | file cloud | admin account ready; files in `nextcloud-data-<domain>` outside the web root |

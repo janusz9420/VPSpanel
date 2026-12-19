@@ -82,12 +82,6 @@ def install_app(domain: str, payload: SiteAppInstall, request: Request):
     app = payload.app.strip().lower()
     if app not in siteapps.APPS:
         raise HTTPException(status_code=400, detail=f"Nieznana aplikacja: {app}")
-    if app == "magento":
-        from app import magento
-        try:
-            magento.check_requirements()
-        except RuntimeError as e:
-            raise HTTPException(status_code=400, detail=str(e))
     root = siteapps.site_root(domains.NGINX_AVAILABLE, domain)
     if not root:
         raise HTTPException(status_code=500, detail="Nie udało się odczytać folderu strony z konfiguracji nginx")

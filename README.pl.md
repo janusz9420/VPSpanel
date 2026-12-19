@@ -7,8 +7,8 @@ Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI*
 ## Funkcje
 - **Strony i domeny**: osobne konto hostingowe dla każdej domeny, automatyczna konfiguracja (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) i darmowy **SSL (Let's Encrypt)**.
 - **Szybka strona dla klienta**: domena, konto w panelu, baza, FTP i aplikacja w jednym kroku; dane dostępowe idą tylko e-mailem do klienta.
-- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**.
-- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP, Fail2ban, Certbot.
+- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**.
+- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP, Fail2ban, Certbot.
 - **Bazy danych, DNS, poczta, FTP**: bazy MySQL/MariaDB/PostgreSQL, strefy DNS w **Bind9**, skrzynki w **Postfix**, konta **FTP** zamknięte w folderze strony.
 - **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
 - **Kontenery, logi, system**: **Docker / Docker Compose**, przeglądarka logów i statystyki ataków, kopie zapasowe według harmonogramu, **Cron**, **UFW**, usługi `systemd`.
@@ -61,7 +61,6 @@ W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki,
 |---|---|---|
 | WordPress, WooCommerce | strona / blog / sklep | polska wersja, `wp-config.php` ustawiany automatycznie |
 | PrestaShop, OpenCart | sklep | kończy się kreatorem w przeglądarce |
-| Magento | duży sklep | min. 4 GB RAM; panel doinstaluje OpenSearch i Composer, instaluje po polsku z PLN; kod z Mage-OS (Magento Open Source bez kluczy Adobe) |
 | Joomla | strona / CMS | kreator w przeglądarce |
 | Moodle | platforma kursów | gotowe konto administratora; pliki kursów w `moodledata-<domena>` poza stroną |
 | Nextcloud | chmura na pliki | gotowe konto administratora; pliki w `nextcloud-data-<domena>` poza stroną |

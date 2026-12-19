@@ -28,7 +28,6 @@ APPS: Dict[str, dict] = {
     "woocommerce": {"name": "WooCommerce", "kind": "Sklep", "desc": "Sklep na WordPressie — WordPress + wtyczka WooCommerce."},
     "prestashop": {"name": "PrestaShop", "kind": "Sklep", "desc": "Popularny sklep internetowy, dużo modułów i polskich integracji."},
     "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
-    "magento": {"name": "Magento", "kind": "Sklep", "desc": "Rozbudowany sklep dla większych firm. Wymaga min. 4 GB RAM — panel sam doinstaluje OpenSearch i Composer. Instalacja trwa 10–20 minut."},
     "moodle": {"name": "Moodle", "kind": "E-learning", "desc": "Platforma kursów online: lekcje, testy, oceny, uczniowie. Pliki kursów trzymane poza folderem strony."},
     "n8n": {"name": "n8n", "kind": "Automatyzacje", "db": False, "desc": "Automatyzacje bez programowania (jak Zapier / Make): łączy maile, arkusze, sklepy, CRM i AI w przepływy. Działa w Dockerze — panel go doinstaluje."},
     "nextcloud": {"name": "Nextcloud", "kind": "Chmura na pliki", "desc": "Własny „Dysk Google”: pliki, zdjęcia, kalendarz i kontakty, aplikacje na telefon i komputer. Pliki trzymane poza folderem strony."},
@@ -133,7 +132,7 @@ def _db_sizes(names: List[str]) -> Dict[str, int]:
 
 
 def site_dir(nginx_available: Path, domain: str, rec: Optional[dict] = None) -> Optional[Path]:
-    """The site's own folder. Apps like Magento point nginx at a subfolder (pub/), so the
+    """The site's own folder. Apps like Moodle point nginx at a subfolder (public/), so the
     folder recorded at install time wins over the nginx root."""
     rec = rec if rec is not None else load_sites().get(domain, {})
     if rec and rec.get("root"):
@@ -341,9 +340,6 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
     if leftovers:
         raise RuntimeError(f"Folder strony {root} nie jest pusty ({len(leftovers)} plików/folderów, np. {', '.join(leftovers[:3])}). "
                            "Usuń jego zawartość w Menedżerze plików albo wybierz inną domenę.")
-    if app == "magento":
-        from app import magento
-        magento.check_requirements()  # fail fast, before creating anything
     if APPS[app].get("db", True):
         _ensure_php()
         _ensure_mysql(notes)
@@ -351,12 +347,7 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
     else:
         db = None
 
-    if app == "magento":
-        from app import magento
-        from app.routers import appstore, domains
-        app_admin = magento.install(domain, root, db, admin_email or f"admin@{domain}", notes,
-                                    domains.NGINX_AVAILABLE / domain, appstore._php_sock())
-    elif app == "n8n":
+    if app == "n8n":
         from app import moreapps
         from app.routers import domains
         app_admin = moreapps.install_n8n(domain, root, notes, domains.NGINX_AVAILABLE / domain)
@@ -380,8 +371,6 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
     if app in ("wordpress", "woocommerce"):
         _wp_config(root, db)
         wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
-    elif app == "magento":
-        wizard = "Sklep jest gotowy. Panel administracyjny sklepu: adres, login i hasło poniżej."
     elif app == "n8n":
         wizard = "n8n działa. Otwórz stronę i od razu utwórz konto właściciela (e-mail i hasło) — kto pierwszy wejdzie, ten zostaje administratorem."
     elif app == "nextcloud":

@@ -36,27 +36,6 @@ apt-get install -y --no-remove mongodb-org
 systemctl enable --now mongod
 """
 
-OPENSEARCH_SCRIPT = r"""
-set -e
-mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-if [ "$mem_kb" -lt 3500000 ]; then echo "OpenSearch potrzebuje co najmniej 4 GB RAM (serwer ma $((mem_kb/1024)) MB)." >&2; exit 1; fi
-apt-get install -y --no-remove gnupg curl
-curl -fsSL https://artifacts.opensearch.org/publickeys/opensearch.pgp | gpg --dearmor --batch --yes -o /usr/share/keyrings/opensearch-keyring
-echo "deb [signed-by=/usr/share/keyrings/opensearch-keyring] https://artifacts.opensearch.org/releases/bundle/opensearch/2.x/apt stable main" > /etc/apt/sources.list.d/opensearch-2.x.list
-apt-get update
-OPENSEARCH_INITIAL_ADMIN_PASSWORD="Os-$(openssl rand -hex 16)-X9" DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove opensearch
-conf=/etc/opensearch/opensearch.yml
-for kv in "network.host: 127.0.0.1" "discovery.type: single-node" "plugins.security.disabled: true"; do
-  key="${kv%%:*}"; sed -i "/^${key}:/d" "$conf"; echo "$kv" >> "$conf"
-done
-mkdir -p /etc/opensearch/jvm.options.d
-printf -- '-Xms1g\n-Xmx1g\n' > /etc/opensearch/jvm.options.d/vps-panel-heap.options
-systemctl daemon-reload
-systemctl enable --now opensearch
-for i in $(seq 1 60); do curl -fs http://127.0.0.1:9200 >/dev/null && exit 0; sleep 3; done
-echo "OpenSearch nie odpowiada na porcie 9200 po 3 minutach (sprawdź: journalctl -u opensearch)" >&2; exit 1
-"""
-
 NODE_SCRIPT = "set -e; curl -fsSL https://deb.nodesource.com/setup_20.x | bash -; apt-get install -y --no-remove nodejs; npm install -g pm2"
 
 # Docker from the official repository (works on Debian and every Ubuntu); "docker compose"
@@ -89,7 +68,6 @@ COMPONENTS: Dict[str, dict] = {
     "mongodb": {"name": "MongoDB 8.0", "group": "db", "desc": "Dokumentowa baza NoSQL (oficjalne repozytorium)", "detect": "mongod", "script": MONGO_SCRIPT},
     "redis": {"name": "Redis", "group": "db", "desc": "Szybki cache i kolejki w pamięci", "pkg": "redis-server", "service": "redis-server"},
     "memcached": {"name": "Memcached", "group": "db", "desc": "Prosty cache w pamięci (wtyczki WordPress)", "pkg": "memcached", "service": "memcached", "extra": ["php-memcached"]},
-    "opensearch": {"name": "OpenSearch", "group": "db", "desc": "Wyszukiwarka wymagana przez Magento (min. 4 GB RAM, tylko lokalnie)", "pkg": "opensearch", "service": "opensearch", "script": OPENSEARCH_SCRIPT},
     "adminer": {"name": "Adminer", "group": "db", "desc": f"Zarządzanie bazami w przeglądarce — port {ADMINER_PORT}", "special": "adminer"},
     # runtimes & tools
     "nodejs": {"name": "Node.js 20 LTS + PM2", "group": "dev", "desc": "Aplikacje Node / Next.js", "detect": "node", "script": NODE_SCRIPT},
@@ -113,6 +91,48 @@ OTHER_FTP_SERVERS = ["proftpd-core", "proftpd-basic", "pure-ftpd", "pure-ftpd-co
 def _dpkg_installed(pkg: str) -> bool:
     res = run_cmd(["dpkg-query", "-W", "-f=${Status}", pkg])
     return res.ok and "install ok installed" in res.stdout
+
+
+# Which apt packages belong to a component, for update checks ("name*" = prefix).
+# Components installed from a downloaded file (Adminer) have none.
+UPDATE_PKGS = {
+    "mongodb": ["mongodb-org*", "mongodb-mongosh*"],
+    "nodejs": ["nodejs"],
+    "php": ["php*"],
+    "docker": ["docker-ce*", "docker.io", "containerd.io", "docker-compose*", "docker-buildx-plugin"],
+    "postgresql": ["postgresql*", "libpq5"],
+    "mysql": ["mysql-*"],
+    "mariadb": ["mariadb-*", "galera-*"],
+    "certbot": ["certbot", "python3-certbot*", "python3-acme"],
+    "python": ["python3", "python3-venv", "python3-pip", "python3.*"],
+}
+
+
+def _pkg_patterns(cid: str) -> list:
+    c = COMPONENTS[cid]
+    if cid in UPDATE_PKGS:
+        return UPDATE_PKGS[cid]
+    return [p for p in [c.get("pkg"), *c.get("extra", [])] if p]
+
+
+def _matches(name: str, patterns: list) -> bool:
+    return any(name.startswith(p[:-1]) if p.endswith("*") else name == p for p in patterns)
+
+
+def _version(cid: str) -> str:
+    pats = _pkg_patterns(cid)
+    main = next((p for p in pats if not p.endswith("*")), None) or COMPONENTS[cid].get("pkg")
+    if cid == "docker":
+        main = "docker-ce" if _dpkg_installed("docker-ce") else "docker.io"
+    if cid == "mongodb":
+        main = "mongodb-org-server"
+    if cid == "php":
+        r = run_cmd(["php", "-r", "echo PHP_VERSION;"])
+        return r.stdout if r.ok else ""
+    if not main:
+        return ""
+    r = run_cmd(["dpkg-query", "-W", "-f=${Version}", main])
+    return r.stdout if r.ok else ""
 
 
 _jobs: Dict[str, dict] = {}
@@ -263,16 +283,58 @@ class InstallIn(BaseModel):
 @router.get("")
 def catalog(request: Request):
     require_admin(request)
+    from app import osinfo
+    pending = osinfo.pending_updates().get("packages", [])
     out = []
     for cid, c in COMPONENTS.items():
         job = _jobs.get(cid, {})
+        installed = is_installed(cid)
+        pats = _pkg_patterns(cid)
+        updates = [p for p in pending if _matches(p["name"], pats)] if installed and pats else []
         out.append({
             "id": cid, "name": c["name"], "group": c["group"], "desc": c["desc"],
-            "installed": is_installed(cid),
+            "installed": installed,
+            "version": _version(cid) if installed else "",
+            "updates": updates,
             "job": job.get("state", ""), "error": job.get("error", ""), "notes": job.get("notes", []),
             "conflicts": [COMPONENTS[o]["name"] for o in c.get("conflicts", [])],
         })
     return {"components": out}
+
+
+def _run_upgrade(cid: str, pkgs: list) -> None:
+    try:
+        res = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--only-upgrade", "-y", "--no-remove",
+                       "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", *pkgs], timeout=1800)
+        if not res.ok:
+            raise RuntimeError(cmd_error(res, f"Aktualizacja {COMPONENTS[cid]['name']}"))
+        svc = COMPONENTS[cid].get("service")
+        if svc:
+            run_cmd(["systemctl", "try-restart", svc])
+        state = {"state": "done", "error": "", "notes": [f"Zaktualizowano: {', '.join(pkgs)}"]}
+    except Exception as e:  # noqa: BLE001
+        state = {"state": "error", "error": str(e), "notes": []}
+    with _lock:
+        _jobs[cid] = state
+
+
+@router.post("/upgrade")
+def start_upgrade(payload: InstallIn, request: Request):
+    require_admin(request)
+    cid = payload.id
+    if cid not in COMPONENTS:
+        raise HTTPException(status_code=400, detail=f"Nieznany komponent: {cid}")
+    from app import osinfo
+    pats = _pkg_patterns(cid)
+    pkgs = [p["name"] for p in osinfo.pending_updates().get("packages", []) if pats and _matches(p["name"], pats)]
+    if not pkgs:
+        raise HTTPException(status_code=409, detail="Brak aktualizacji dla tego komponentu")
+    with _lock:
+        if _jobs.get(cid, {}).get("state") == "running":
+            raise HTTPException(status_code=409, detail="Instalacja już trwa")
+        _jobs[cid] = {"state": "running"}
+    threading.Thread(target=_run_upgrade, args=(cid, pkgs), name=f"upgrade-{cid}", daemon=True).start()
+    return {"status": "started", "packages": pkgs}
 
 
 @router.post("/install")

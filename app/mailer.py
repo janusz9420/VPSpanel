@@ -56,7 +56,7 @@ Miejsce na bazę danych: {{limit_bazy}}
 Pozdrawiamy""",
         "placeholders": {
             "domena": "Nazwa domeny", "adres_strony": "Adres strony (https://…)", "aplikacja": "Zainstalowana aplikacja",
-            "aplikacja_admin_adres": "Panel administracyjny aplikacji (np. Magento)", "aplikacja_admin_login": "Login do panelu aplikacji",
+            "aplikacja_admin_adres": "Panel administracyjny aplikacji (np. Moodle)", "aplikacja_admin_login": "Login do panelu aplikacji",
             "aplikacja_admin_haslo": "Hasło do panelu aplikacji",
             "adres_panelu": "Adres panelu", "login_panelu": "Login do panelu", "haslo_panelu": "Hasło do panelu",
             "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_nazwa": "Nazwa bazy",
