@@ -161,7 +161,10 @@
       <div id="view-websites" class="main-view hidden space-y-4">
         <div class="flex justify-between items-center">
           <h2 id="websitesHeading" class="text-sm font-medium text-zinc-400">Wszystkie strony i domeny na serwerze</h2>
-          <button onclick="openModal('domain')" class="admin-only px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz domenę</button>
+          <div class="admin-only flex gap-2">
+            <button onclick="openModal('domain')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz domenę</button>
+            <button onclick="openQuickSite()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white transition">⚡ Szybka strona dla klienta</button>
+          </div>
         </div>
 
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -422,19 +425,8 @@
               </label>
             </div>
 
-            <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
-              <h3 class="text-sm font-semibold text-white">Serwer poczty wychodzącej (SMTP)</h3>
-              <p class="text-xs text-zinc-500">Domyślnie lokalny Postfix (localhost:25). Wiele firm hostingowych blokuje port 25 — wtedy podaj SMTP skrzynki, np. Gmail (smtp.gmail.com, 587, STARTTLS, hasło aplikacji).</p>
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <label class="block text-xs text-zinc-400 md:col-span-2">Serwer<input id="alHost" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
-                <label class="block text-xs text-zinc-400">Port<input id="alPort" type="number" min="1" max="65535" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
-                <label class="block text-xs text-zinc-400">Szyfrowanie
-                  <select id="alSecurity" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="none">Brak</option><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option></select>
-                </label>
-                <label class="block text-xs text-zinc-400">Login SMTP<input id="alUser" type="text" autocomplete="off" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
-                <label class="block text-xs text-zinc-400">Hasło SMTP<input id="alPass" type="password" autocomplete="new-password" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
-                <label class="block text-xs text-zinc-400 md:col-span-3">Nadawca (opcjonalnie)<input id="alSender" type="text" placeholder="panel@twojadomena.pl" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
-              </div>
+            <div class="bg-[#111113] border border-zinc-800 rounded-xl px-5 py-3 text-xs text-zinc-400">
+              Serwer wysyłki e-maili (SMTP) ustawiasz w <button type="button" onclick="showView('settings', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Ustawienia'))" class="underline text-zinc-200 hover:text-white">Ustawienia → Wysyłka e-maili</button>.
             </div>
 
             <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -525,10 +517,54 @@
       <!-- VIEW: Settings, Backups, Cron & Updates -->
       <div id="view-settings" class="main-view hidden space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <h2 class="text-sm font-medium text-zinc-400">Ustawienia serwera, kopie zapasowe, Cron i aktualizacje</h2>
+          <h2 class="text-sm font-medium text-zinc-400">Ustawienia serwera, wysyłka e-maili, Cron i aktualizacje</h2>
           <div class="flex gap-2">
             <button onclick="openModal('backup')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Utwórz kopię</button>
             <button onclick="openModal('cron')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj Cron</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <form onsubmit="saveSmtp(event)" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Wysyłka e-maili (SMTP)</h3>
+              <p class="text-xs text-zinc-500 mt-1">Używana do danych dostępowych dla klientów, ostrzeżeń o limitach i alarmów o atakach. Wiele firm hostingowych blokuje port 25 — wtedy podaj SMTP skrzynki, np. Gmail (smtp.gmail.com, 587, STARTTLS, hasło aplikacji).</p>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <label class="block text-xs text-zinc-400 md:col-span-2">Serwer<input id="smHost" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              <label class="block text-xs text-zinc-400">Port<input id="smPort" type="number" min="1" max="65535" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              <label class="block text-xs text-zinc-400">Szyfrowanie
+                <select id="smSecurity" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="none">Brak</option><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option></select></label>
+              <label class="block text-xs text-zinc-400">Login SMTP<input id="smUser" type="text" autocomplete="off" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              <label class="block text-xs text-zinc-400">Hasło SMTP<input id="smPass" type="password" autocomplete="new-password" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              <label class="block text-xs text-zinc-400 md:col-span-3">Nadawca (opcjonalnie)<input id="smSender" type="text" placeholder="panel@twojadomena.pl" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+            </div>
+            <div class="flex flex-wrap items-end gap-2 pt-1">
+              <button type="submit" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Zapisz</button>
+              <input id="smTestTo" type="email" placeholder="adres do testu" class="ml-auto px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs text-white w-48" />
+              <button type="button" onclick="testSmtp()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij test</button>
+            </div>
+          </form>
+
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div><h3 class="text-sm font-semibold text-white">Szablony wiadomości</h3>
+              <p class="text-xs text-zinc-500 mt-1">Kliknij pole z listy, aby wstawić je w miejscu kursora. Podgląd pokazuje przykładowe dane.</p></div>
+              <select id="tplKey" onchange="showTemplate()" class="px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs text-white"></select>
+            </div>
+            <label class="block text-xs text-zinc-400">Temat<input id="tplSubject" oninput="renderTplPreview()" onfocus="tplFocus=this" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+            <label class="block text-xs text-zinc-400">Treść<textarea id="tplBody" oninput="renderTplPreview()" onfocus="tplFocus=this" rows="9" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white font-mono text-xs"></textarea></label>
+            <div id="tplVars" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="saveTemplate()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Zapisz szablon</button>
+              <button onclick="resetTemplate()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Przywróć domyślny</button>
+              <span id="tplCustom" class="text-[11px] text-zinc-500"></span>
+              <button onclick="testTemplate()" class="ml-auto px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij przykład na adres z testu</button>
+            </div>
+            <div class="rounded-lg border border-zinc-800 overflow-hidden">
+              <div class="px-4 py-2 bg-[#09090b] border-b border-zinc-800 text-xs text-zinc-400">Podgląd — temat: <span id="tplPrevSubject" class="text-white font-medium"></span></div>
+              <pre id="tplPrevBody" class="px-4 py-3 text-xs text-zinc-200 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto"></pre>
+            </div>
           </div>
         </div>
 
@@ -585,7 +621,7 @@
 
   <!-- Unified Modal Dialog -->
   <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-[#111113] border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+    <div id="modalBox" class="bg-[#111113] border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
         <h3 id="modalTitle" class="text-sm font-semibold text-white">Modal</h3>
         <button onclick="closeModal()" class="text-zinc-400 hover:text-white text-lg leading-none">&times;</button>
@@ -784,7 +820,12 @@
       return data;
     }
 
-    function closeModal() { document.getElementById('appModal').classList.add('hidden'); }
+    function closeModal() {
+      document.getElementById('appModal').classList.add('hidden');
+      const box = document.getElementById('modalBox'); box.classList.remove('max-w-2xl'); box.classList.add('max-w-md');
+      clearTimeout(wizPoll);
+    }
+    function wideModal() { const box = document.getElementById('modalBox'); box.classList.remove('max-w-md'); box.classList.add('max-w-2xl'); }
 
     function openModal(type) {
       const modal = document.getElementById('appModal');
@@ -903,7 +944,7 @@
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
-      if (view === 'settings') loadUpdates();
+      if (view === 'settings') { loadUpdates(); loadMailSettings(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
@@ -938,10 +979,19 @@
         const u = d.usage;
         const parts = [['Pliki strony', u.files, 'bg-blue-500'], ['Bazy danych', u.databases, 'bg-emerald-500'], ['Poczta', u.mail, 'bg-amber-500']];
         const total = Math.max(u.total, 1);
+        const lim = d.limits || {}, q = d.quota || {};
+        const limitsHtml = `<div class="mt-4 pt-4 border-t border-zinc-800 space-y-3">
+            <div class="flex justify-between items-center"><span class="text-xs font-semibold text-zinc-300">Limity ${lim.disk_mb || lim.db_mb ? '(miękkie)' : ''}</span>
+            <button onclick="openLimitsEditor(${jsArg(domain)}, ${lim.disk_mb || 0}, ${lim.db_mb || 0})" class="admin-only px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Zmień limity</button></div>
+            ${limitBar('Pliki strony i poczta', u.files + u.mail, lim.disk_mb, q.disk_state)}
+            ${limitBar('Baza danych', u.databases, lim.db_mb, q.db_state)}
+            ${q.ftp_blocked ? '<div class="text-xs text-red-400">⛔ Limit przekroczony — wgrywanie przez FTP jest zablokowane, dopóki nie zwolnisz miejsca.</div>' : ''}
+            ${q.checked_at ? `<div class="text-[11px] text-zinc-500">Ostatnie sprawdzenie limitów: ${escapeHtml(q.checked_at)}</div>` : ''}
+          </div>`;
         document.getElementById('siteUsage').innerHTML = `
           <div class="flex items-baseline gap-2"><span class="text-2xl font-semibold text-white">${fmtBytes(u.total)}</span><span class="text-xs text-zinc-500">łącznie · zmierzono ${escapeHtml(u.measured_at)}</span></div>
           <div class="flex h-2.5 mt-3 rounded-full overflow-hidden bg-zinc-500/20 gap-0.5">${parts.filter(p => p[1] > 0).map(p => `<div class="${p[2]}" style="width:${Math.max(p[1] / total * 100, 1)}%" title="${p[0]}: ${fmtBytes(p[1])}"></div>`).join('')}</div>
-          <div class="grid grid-cols-3 gap-3 mt-3">${parts.map(p => `<div><div class="flex items-center gap-1.5 text-xs text-zinc-400"><span class="w-2 h-2 rounded-sm ${p[2]}"></span>${p[0]}</div><div class="text-sm font-medium text-white mt-0.5">${fmtBytes(p[1])}</div></div>`).join('')}</div>`;
+          <div class="grid grid-cols-3 gap-3 mt-3">${parts.map(p => `<div><div class="flex items-center gap-1.5 text-xs text-zinc-400"><span class="w-2 h-2 rounded-sm ${p[2]}"></span>${p[0]}</div><div class="text-sm font-medium text-white mt-0.5">${fmtBytes(p[1])}</div></div>`).join('')}</div>` + limitsHtml;
 
         const card = document.getElementById('siteAppCard');
         const job = d.job || {};
@@ -964,9 +1014,9 @@
             <div class="mt-4 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
               ${[['Serwer bazy', db.host], ['Nazwa bazy', db.name], ['Użytkownik bazy', db.user]].map(([k, v]) => `<div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">${k}</span><span class="font-mono text-xs text-white">${escapeHtml(v)}</span></div>`).join('')}
               <div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Hasło bazy</span>
-                <span class="flex items-center gap-2"><span id="siteDbPass" data-pass="${escapeHtml(db.password)}" class="font-mono text-xs text-white">••••••••••••</span>
+                ${db.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : `<span class="flex items-center gap-2"><span id="siteDbPass" data-pass="${escapeHtml(db.password)}" class="font-mono text-xs text-white">••••••••••••</span>
                 <button onclick="toggleSitePass(this)" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
-                <button onclick="navigator.clipboard.writeText(document.getElementById('siteDbPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span></div>
+                <button onclick="navigator.clipboard.writeText(document.getElementById('siteDbPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span>`}</div>
             </div>
             ${(rec.notes || []).length ? `<ul class="mt-3 text-xs text-zinc-400 list-disc pl-5 space-y-1">${rec.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
           </div>`;
@@ -981,6 +1031,281 @@
       } catch (err) {
         document.getElementById('siteUsage').innerHTML = `<span class="text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</span>`;
       }
+    }
+
+
+    // ---------- mail settings & templates ----------
+    let mailData = null, tplFocus = null;
+    async function loadMailSettings() {
+      try {
+        const res = await fetch('/api/mail');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        mailData = d;
+        const sm = d.smtp;
+        document.getElementById('smHost').value = sm.host; document.getElementById('smPort').value = sm.port;
+        document.getElementById('smSecurity').value = sm.security; document.getElementById('smUser').value = sm.username;
+        document.getElementById('smPass').value = ''; document.getElementById('smPass').placeholder = sm.has_password ? '•••••• (zapisane — wpisz, by zmienić)' : '';
+        document.getElementById('smSender').value = sm.sender;
+        const sel = document.getElementById('tplKey');
+        const cur = sel.value;
+        sel.innerHTML = d.templates.map(t => `<option value="${t.key}">${escapeHtml(t.label)}</option>`).join('');
+        if (cur) sel.value = cur;
+        showTemplate();
+      } catch (err) { showAlert(err.message, true); }
+    }
+    // written with \x7b/\x7d because this file is a Jinja template and must not contain double braces
+    const tplVar = k => '\x7b\x7b' + k + '\x7d\x7d';
+    const curTpl = () => mailData.templates.find(t => t.key === document.getElementById('tplKey').value);
+    function showTemplate() {
+      const t = curTpl(); if (!t) return;
+      document.getElementById('tplSubject').value = t.subject;
+      document.getElementById('tplBody').value = t.body;
+      document.getElementById('tplCustom').textContent = t.customized ? 'własny szablon' : 'szablon domyślny';
+      document.getElementById('tplVars').innerHTML = Object.entries(t.placeholders).map(([k, label]) =>
+        `<button type="button" onclick="insertTplVar('${k}')" title="${escapeHtml(label)}" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-mono text-zinc-200">${tplVar(k)}</button>`).join('');
+      tplFocus = document.getElementById('tplBody');
+      renderTplPreview();
+    }
+    function insertTplVar(k) {
+      const el = tplFocus || document.getElementById('tplBody');
+      const ins = tplVar(k), a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? el.value.length;
+      el.value = el.value.slice(0, a) + ins + el.value.slice(b);
+      el.focus(); el.selectionStart = el.selectionEnd = a + ins.length;
+      renderTplPreview();
+    }
+    function renderTplPreview() {
+      const t = curTpl(); if (!t) return;
+      const fill = txt => txt.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => (k in t.sample ? t.sample[k] : m));
+      document.getElementById('tplPrevSubject').textContent = fill(document.getElementById('tplSubject').value);
+      document.getElementById('tplPrevBody').textContent = fill(document.getElementById('tplBody').value);
+    }
+    async function saveTemplate() {
+      const t = curTpl();
+      try {
+        const res = await fetch(`/api/mail/templates/${t.key}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject: document.getElementById('tplSubject').value, body: document.getElementById('tplBody').value }) });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd zapisu'));
+        showAlert('Zapisano szablon.'); loadMailSettings();
+      } catch (err) { showAlert(err.message, true); }
+    }
+    async function resetTemplate() {
+      if (!confirm('Przywrócić domyślną treść tego szablonu?')) return;
+      try {
+        const res = await fetch(`/api/mail/templates/${curTpl().key}`, { method: 'DELETE' });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        showAlert('Przywrócono domyślny szablon.'); loadMailSettings();
+      } catch (err) { showAlert(err.message, true); }
+    }
+    async function testTemplate() {
+      const to = document.getElementById('smTestTo').value.trim();
+      if (!to) return showAlert('Wpisz adres w polu „adres do testu” (obok przycisku „Wyślij test”).', true);
+      try { showAlert('Wysyłanie przykładu…'); await api(`/api/mail/templates/${curTpl().key}/test`, { to }); showAlert(`Wysłano przykład na ${to} (zapisana wersja szablonu).`); }
+      catch (err) { showAlert(err.message, true); }
+    }
+    async function saveSmtp(e) {
+      if (e) e.preventDefault();
+      const body = { host: document.getElementById('smHost').value, port: parseInt(document.getElementById('smPort').value, 10) || 25,
+        security: document.getElementById('smSecurity').value, username: document.getElementById('smUser').value,
+        password: document.getElementById('smPass').value || null, sender: document.getElementById('smSender').value };
+      const res = await fetch('/api/mail/smtp', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await readJson(res);
+      if (!res.ok) { showAlert(errText(d, 'Błąd zapisu'), true); return false; }
+      if (e) { showAlert('Zapisano ustawienia wysyłki.'); loadMailSettings(); }
+      return true;
+    }
+    async function testSmtp() {
+      const to = document.getElementById('smTestTo').value.trim();
+      if (!to) return showAlert('Wpisz adres, na który wysłać test.', true);
+      if (!(await saveSmtp())) return;
+      try { showAlert('Wysyłanie testu…'); await api('/api/mail/test', { to }); showAlert(`Wysłano test na ${to}. Sprawdź skrzynkę (także spam).`); loadMailSettings(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    // ---------- quick site wizard ----------
+    const DISK_STEPS = [100, 250, 500, 1024, 2048, 3072, 5120, 10240, 15360, 20480, 30720, 51200, 76800, 102400, 153600, 204800, 307200, 512000];
+    const DB_STEPS = [50, 100, 250, 500, 1024, 2048, 3072, 5120, 10240, 20480, 51200, 102400];
+    const fmtMB = mb => mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`;
+    let wizDefaults = null, wizPoll = null, qsUserTouched = false, qsDomainTimer = null;
+
+    async function openQuickSite() {
+      try {
+        const res = await fetch('/api/provision/defaults');
+        wizDefaults = await readJson(res);
+        if (!res.ok) throw new Error(errText(wizDefaults, 'Błąd'));
+      } catch (err) { return showAlert(err.message, true); }
+      const d = wizDefaults, F = 'mt-1 w-full px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white';
+      qsUserTouched = false;
+      wideModal();
+      document.getElementById('modalTitle').textContent = '⚡ Szybka strona dla klienta';
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="submitQuickSite(event)" class="space-y-5">
+          <label class="block text-xs text-zinc-400">Domena<input id="qsDomain" required placeholder="np. mojsklep.pl" oninput="qsDomainChanged()" class="${F}" /></label>
+
+          <div class="space-y-3">
+            <div class="flex gap-4 text-sm text-zinc-300">
+              <label class="flex items-center gap-1.5"><input type="radio" name="qsOwner" value="new" checked onchange="qsOwnerChanged()" /> Nowy klient</label>
+              <label class="flex items-center gap-1.5 ${d.users.length ? '' : 'opacity-40'}"><input type="radio" name="qsOwner" value="existing" ${d.users.length ? '' : 'disabled'} onchange="qsOwnerChanged()" /> Istniejący klient</label>
+            </div>
+            <div id="qsNew" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label class="block text-xs text-zinc-400">E-mail klienta (tu trafią dane)<input id="qsEmail" type="email" class="${F}" placeholder="klient@gmail.com" /></label>
+              <label class="block text-xs text-zinc-400">Login do panelu<input id="qsUser" oninput="qsUserTouched = true" class="${F}" placeholder="z nazwy domeny" /></label>
+            </div>
+            <div id="qsExisting" class="hidden">
+              <label class="block text-xs text-zinc-400">Klient<select id="qsExistingUser" class="${F}">${d.users.map(u => `<option value="${escapeHtml(u.username)}">${escapeHtml(u.username)}${u.email ? ' — ' + escapeHtml(u.email) : ' (brak e-maila!)'}</option>`).join('')}</select></label>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <label class="block text-xs text-zinc-400">Aplikacja
+              <select id="qsApp" onchange="qsAppChanged()" class="${F}">${d.apps.map(a => `<option value="${a.id}" ${a.id === 'wordpress' ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('')}</select></label>
+            <label class="block text-xs text-zinc-400">Baza danych
+              <select id="qsDb" onchange="qsSliders()" class="${F}">${Object.entries(d.db_engines).map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`).join('')}</select></label>
+          </div>
+
+          <div class="space-y-4 rounded-lg border border-zinc-800 p-4">
+            <div>
+              <div class="flex justify-between text-xs"><span class="text-zinc-400">Miejsce na pliki strony i pocztę</span><span id="qsDiskVal" class="font-semibold text-white"></span></div>
+              <input id="qsDisk" type="range" min="0" max="${DISK_STEPS.length - 1}" value="6" oninput="qsSliders()" class="w-full mt-2 accent-emerald-500" />
+            </div>
+            <div id="qsDbBox">
+              <div class="flex justify-between text-xs"><span class="text-zinc-400">Miejsce na bazę danych</span><span id="qsDbVal" class="font-semibold text-white"></span></div>
+              <input id="qsDbSize" type="range" min="0" max="${DB_STEPS.length - 1}" value="4" oninput="qsSliders()" class="w-full mt-2 accent-emerald-500" />
+            </div>
+            <p id="qsDiskInfo" class="text-[11px] text-zinc-500"></p>
+          </div>
+
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="qsFtp" type="checkbox" checked /> Utwórz konto FTP</label>
+          <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, FTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez FTP.</p>
+          <div id="qsErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Utwórz stronę i wyślij dane klientowi</button>
+        </form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+      qsAppChanged();
+    }
+
+    function qsDomainChanged() {
+      clearTimeout(qsDomainTimer);
+      qsDomainTimer = setTimeout(async () => {
+        const u = document.getElementById('qsUser');
+        if (!u || qsUserTouched) return;
+        try { const r = await fetch(`/api/provision/defaults?domain=${encodeURIComponent(document.getElementById('qsDomain').value)}`); const d = await readJson(r); u.value = d.username || ''; } catch (_) {}
+      }, 400);
+    }
+    function qsOwnerChanged() {
+      const existing = document.querySelector('input[name=qsOwner]:checked').value === 'existing';
+      document.getElementById('qsNew').classList.toggle('hidden', existing);
+      document.getElementById('qsExisting').classList.toggle('hidden', !existing);
+    }
+    function qsAppChanged() {
+      const app = document.getElementById('qsApp').value, db = document.getElementById('qsDb');
+      const needsMysql = !['static', 'php'].includes(app);
+      if (needsMysql) db.value = 'mysql';
+      [...db.options].forEach(o => { o.disabled = needsMysql && o.value !== 'mysql'; });
+      if (app === 'static' && db.value === 'mysql') db.value = 'none';
+      qsSliders();
+    }
+    function qsSliders() {
+      const disk = DISK_STEPS[document.getElementById('qsDisk').value], dbmb = DB_STEPS[document.getElementById('qsDbSize').value];
+      const noDb = document.getElementById('qsDb').value === 'none';
+      document.getElementById('qsDiskVal').textContent = fmtMB(disk);
+      document.getElementById('qsDbVal').textContent = noDb ? '—' : fmtMB(dbmb);
+      document.getElementById('qsDbBox').classList.toggle('opacity-40', noDb);
+      document.getElementById('qsDbSize').disabled = noDb;
+      const free = wizDefaults.disk && wizDefaults.disk.free;
+      const need = (disk + (noDb ? 0 : dbmb)) * 1048576;
+      document.getElementById('qsDiskInfo').innerHTML = free ? `Wolne miejsce na serwerze: <b>${fmtBytes(free)}</b>` + (need > free ? ' — <span class="text-amber-400">limity przekraczają wolne miejsce (dozwolone, bo limity są miękkie)</span>' : '') : '';
+    }
+
+    async function submitQuickSite(e) {
+      e.preventDefault();
+      const existing = document.querySelector('input[name=qsOwner]:checked').value === 'existing';
+      const body = {
+        domain: document.getElementById('qsDomain').value.trim(),
+        email: existing ? '' : document.getElementById('qsEmail').value.trim(),
+        username: existing ? '' : document.getElementById('qsUser').value.trim(),
+        existing_user: existing ? document.getElementById('qsExistingUser').value : '',
+        app: document.getElementById('qsApp').value, db_engine: document.getElementById('qsDb').value,
+        disk_mb: DISK_STEPS[document.getElementById('qsDisk').value], db_mb: DB_STEPS[document.getElementById('qsDbSize').value],
+        ftp: document.getElementById('qsFtp').checked,
+      };
+      try {
+        const res = await fetch('/api/provision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        document.getElementById('modalTitle').textContent = `Tworzenie ${d.domain}`;
+        pollQuickSite(d.domain);
+      } catch (err) { const b = document.getElementById('qsErr'); b.textContent = err.message; b.classList.remove('hidden'); }
+    }
+
+    async function pollQuickSite(domain) {
+      clearTimeout(wizPoll);
+      let j;
+      try { const r = await fetch(`/api/provision/${encodeURIComponent(domain)}`); j = await readJson(r); if (!r.ok) throw new Error(errText(j, 'Błąd')); }
+      catch (err) { document.getElementById('modalBody').innerHTML = `<div class="text-sm text-red-400">${escapeHtml(err.message)}</div>`; return; }
+      const icon = st => st === 'done' ? '<span class="text-emerald-400">✓</span>' : st === 'error' ? '<span class="text-red-400">✕</span>' : '<span class="inline-block w-3 h-3 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></span>';
+      let html = `<ol class="space-y-2">${j.steps.map(s => `<li class="flex items-start gap-3 text-sm"><span class="w-4 mt-0.5 text-center">${icon(s.state)}</span><div><div class="text-white">${escapeHtml(s.label)}</div>${s.detail ? `<div class="text-xs text-zinc-500">${escapeHtml(s.detail)}</div>` : ''}</div></li>`).join('')}</ol>`;
+      if (j.state === 'running' && !j.steps.length) html = '<div class="text-sm text-zinc-400">Start…</div>';
+      if (j.state === 'error') html += `<div class="mt-4 rounded-lg bg-red-500/10 border border-red-500/30 p-3 text-xs text-red-300 whitespace-pre-wrap">${escapeHtml(j.error)}</div>`;
+      if (j.state === 'done') {
+        if (j.mail_sent) html += `<div class="mt-4 rounded-lg bg-emerald-500/10 border border-emerald-500/30 p-3 text-sm text-emerald-300">Gotowe. Dane dostępowe wysłano na <b>${escapeHtml(j.mail_to.join(', '))}</b>. Hasła zostały usunięte z pamięci panelu.</div>`;
+        else if (j.mail_error) html += `<div class="mt-4 rounded-lg bg-amber-500/10 border border-amber-500/30 p-3 text-sm text-amber-200">Strona jest gotowa, ale nie udało się wysłać e-maila:<div class="text-xs whitespace-pre-wrap mt-1">${escapeHtml(j.mail_error)}</div>
+          ${j.can_resend ? `<div class="mt-3 flex flex-wrap gap-2 items-center"><input id="qsResendTo" type="email" value="${escapeHtml(j.mail_to[0] || '')}" class="px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-xs text-white" />
+          <button onclick="resendQuickSite(${jsArg(domain)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij ponownie</button></div>
+          <div class="text-[11px] text-zinc-400 mt-2">Popraw ustawienia SMTP w Ustawieniach i spróbuj jeszcze raz — dane czekają w pamięci panelu do jego restartu.</div>` : ''}</div>`;
+        else wizPoll = setTimeout(() => pollQuickSite(domain), 1500);
+        html += `<button onclick="closeModal(); openDomain(${jsArg(domain)})" class="mt-4 w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm text-white">Przejdź do strony</button>`;
+      }
+      document.getElementById('modalBody').innerHTML = html;
+      if (j.state === 'running') wizPoll = setTimeout(() => pollQuickSite(domain), 2000);
+      else loadDomains();
+    }
+
+    async function resendQuickSite(domain) {
+      try { await api(`/api/provision/${encodeURIComponent(domain)}/resend`, { email: document.getElementById('qsResendTo').value.trim() }); showAlert('Wysłano dane dostępowe.'); pollQuickSite(domain); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    // ---------- limits on the domain overview ----------
+    function limitBar(label, used, limitMb, state) {
+      if (!limitMb) return `<div class="text-xs text-zinc-500">${label}: ${fmtBytes(used)} · bez limitu</div>`;
+      const pct = Math.round(used / (limitMb * 1048576) * 100);
+      const st = state || (pct > 100 ? 'over' : pct >= 90 ? 'warn' : 'ok');
+      const color = st === 'over' ? 'bg-red-500' : st === 'warn' ? 'bg-amber-500' : 'bg-emerald-500';
+      return `<div><div class="flex justify-between text-xs"><span class="text-zinc-400">${label}</span><span class="text-white font-medium">${fmtBytes(used)} / ${fmtMB(limitMb)} <span class="text-zinc-500">(${pct}%)</span></span></div>
+        <div class="h-2 mt-1.5 rounded-full bg-zinc-500/20 overflow-hidden"><div class="${color} h-full rounded-full" style="width:${Math.max(Math.min(pct, 100), 1)}%"></div></div></div>`;
+    }
+    function openLimitsEditor(domain, diskMb, dbMb) {
+      const nearest = (arr, v) => arr.reduce((bi, x, i) => Math.abs(x - v) < Math.abs(arr[bi] - v) ? i : bi, 0);
+      document.getElementById('modalTitle').textContent = `Limity: ${domain}`;
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="saveLimits(event, ${jsArg(domain)})" class="space-y-4">
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="lmOn" type="checkbox" ${diskMb || dbMb ? 'checked' : ''} /> Limity włączone</label>
+          <div><div class="flex justify-between text-xs"><span class="text-zinc-400">Pliki strony i poczta</span><span id="lmDiskVal" class="text-white font-semibold"></span></div>
+            <input id="lmDisk" type="range" min="0" max="${DISK_STEPS.length - 1}" value="${nearest(DISK_STEPS, diskMb || 5120)}" oninput="lmUpd()" class="w-full mt-2 accent-emerald-500" /></div>
+          <div><div class="flex justify-between text-xs"><span class="text-zinc-400">Baza danych</span><span id="lmDbVal" class="text-white font-semibold"></span></div>
+            <input id="lmDb" type="range" min="0" max="${DB_STEPS.length - 1}" value="${nearest(DB_STEPS, dbMb || 1024)}" oninput="lmUpd()" class="w-full mt-2 accent-emerald-500" /></div>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zapisz limity</button>
+        </form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+      lmUpd();
+    }
+    function lmUpd() {
+      document.getElementById('lmDiskVal').textContent = fmtMB(DISK_STEPS[document.getElementById('lmDisk').value]);
+      document.getElementById('lmDbVal').textContent = fmtMB(DB_STEPS[document.getElementById('lmDb').value]);
+    }
+    async function saveLimits(e, domain) {
+      e.preventDefault();
+      const on = document.getElementById('lmOn').checked;
+      try {
+        const res = await fetch(`/api/sites/${encodeURIComponent(domain)}/limits`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ disk_mb: on ? DISK_STEPS[document.getElementById('lmDisk').value] : 0, db_mb: on ? DB_STEPS[document.getElementById('lmDb').value] : 0 }) });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        closeModal(); showAlert('Zapisano limity.'); loadSiteOverview();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     function toggleSitePass(btn) {
@@ -1930,11 +2255,6 @@
       return {
         enabled: document.getElementById('alEnabled').checked,
         recipients: document.getElementById('alRecipients').value.split(/[,;\s]+/).filter(Boolean),
-        smtp: {
-          host: document.getElementById('alHost').value, port: parseInt(document.getElementById('alPort').value, 10) || 25,
-          security: document.getElementById('alSecurity').value, username: document.getElementById('alUser').value,
-          password: document.getElementById('alPass').value || null, sender: document.getElementById('alSender').value,
-        },
         check_minutes: parseInt(document.getElementById('alCheck').value, 10) || 5,
         window_minutes: parseInt(document.getElementById('alWindow').value, 10) || 15,
         cooldown_minutes: parseInt(document.getElementById('alCooldown').value, 10) || 60,
@@ -1949,13 +2269,6 @@
         if (!res.ok) throw new Error(errText(c, 'Błąd'));
         document.getElementById('alEnabled').checked = c.enabled;
         document.getElementById('alRecipients').value = c.recipients.join(', ');
-        document.getElementById('alHost').value = c.smtp.host;
-        document.getElementById('alPort').value = c.smtp.port;
-        document.getElementById('alSecurity').value = c.smtp.security;
-        document.getElementById('alUser').value = c.smtp.username;
-        document.getElementById('alPass').value = '';
-        document.getElementById('alPass').placeholder = c.smtp.has_password ? '•••••• (zapisane — wpisz, by zmienić)' : '';
-        document.getElementById('alSender').value = c.smtp.sender;
         document.getElementById('alCheck').value = c.check_minutes;
         document.getElementById('alWindow').value = c.window_minutes;
         document.getElementById('alCooldown').value = c.cooldown_minutes;

@@ -51,7 +51,7 @@ class RuleSettings(BaseModel):
 class AlertSettings(BaseModel):
     enabled: bool
     recipients: List[str]
-    smtp: SmtpSettings
+    smtp: Optional[SmtpSettings] = None  # ignored: SMTP lives in Ustawienia → Wysyłka e-maili
     check_minutes: int = 5
     window_minutes: int = 15
     cooldown_minutes: int = 60
@@ -61,17 +61,10 @@ class AlertSettings(BaseModel):
 def _validate(payload: AlertSettings) -> dict:
     try:
         recipients = [validate_email(r) for r in payload.recipients if r.strip()]
-        sender = validate_email(payload.smtp.sender) if payload.smtp.sender.strip() else ""
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if payload.enabled and not recipients:
         raise HTTPException(status_code=400, detail="Podaj co najmniej jeden adres e-mail odbiorcy")
-    if not HOST_RE.match(payload.smtp.host.strip() or "localhost"):
-        raise HTTPException(status_code=400, detail="Niepoprawny serwer SMTP")
-    if not (1 <= payload.smtp.port <= 65535):
-        raise HTTPException(status_code=400, detail="Niepoprawny port SMTP")
-    if payload.smtp.security not in ("none", "starttls", "ssl"):
-        raise HTTPException(status_code=400, detail="Szyfrowanie: none, starttls lub ssl")
     for name, val, lo, hi in (("check_minutes", payload.check_minutes, 1, 1440),
                               ("window_minutes", payload.window_minutes, 1, 1440),
                               ("cooldown_minutes", payload.cooldown_minutes, 1, 10080)):
@@ -86,17 +79,6 @@ def _validate(payload: AlertSettings) -> dict:
         "window_minutes": payload.window_minutes,
         "cooldown_minutes": payload.cooldown_minutes,
     })
-    cfg["smtp"].update({
-        "host": payload.smtp.host.strip() or "localhost",
-        "port": payload.smtp.port,
-        "security": payload.smtp.security,
-        "username": payload.smtp.username.strip(),
-        "sender": sender,
-    })
-    if payload.smtp.password:
-        cfg["smtp"]["password"] = payload.smtp.password
-    if not cfg["smtp"]["username"]:
-        cfg["smtp"]["password"] = ""
     for key, rule in payload.rules.items():
         if key in cfg["rules"]:
             try:
@@ -135,7 +117,8 @@ def test_alert(payload: AlertSettings, request: Request):
         monitoring.send_email(cfg, "[VPS Panel] Testowe powiadomienie",
                               "To jest testowa wiadomość z VPS Panel.\nJeśli ją widzisz, powiadomienia o atakach działają.")
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(status_code=502, detail=f"Nie udało się wysłać e-maila przez {cfg['smtp']['host']}:{cfg['smtp']['port']}\n{type(e).__name__}: {e}")
+        from app import mailer
+        raise HTTPException(status_code=502, detail=mailer.describe_error(e))
     return {"status": "sent", "recipients": cfg["recipients"]}
 
 

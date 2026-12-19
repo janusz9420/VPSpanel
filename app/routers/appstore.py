@@ -99,10 +99,11 @@ def _setup_vsftpd() -> list:
     wanted = {
         "listen": "YES", "listen_ipv6": "NO", "anonymous_enable": "NO", "local_enable": "YES",
         "write_enable": "YES", "local_umask": "022", "chroot_local_user": "YES", "allow_writeable_chroot": "YES",
-        "pasv_enable": "YES", "pasv_min_port": "40000", "pasv_max_port": "40100",
+        "pasv_enable": "YES", "pasv_min_port": "40000", "pasv_max_port": "40100", "user_config_dir": "/etc/vsftpd/user_conf",
     }
     lines = [ln for ln in conf.read_text(encoding="utf-8").splitlines() if ln.split("=", 1)[0].strip() not in wanted] if conf.exists() else []
     conf.write_text("\n".join(lines + [f"{k}={v}" for k, v in wanted.items()]) + "\n", encoding="utf-8")
+    Path("/etc/vsftpd/user_conf").mkdir(parents=True, exist_ok=True)
     # panel FTP accounts use /usr/sbin/nologin as shell; vsftpd's PAM requires it in /etc/shells
     shells = Path("/etc/shells")
     if shells.exists() and "/usr/sbin/nologin" not in shells.read_text(encoding="utf-8").split():

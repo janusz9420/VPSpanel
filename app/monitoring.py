@@ -355,30 +355,11 @@ def save_alerts(cfg: dict) -> None:
 
 
 def send_email(cfg: dict, subject: str, body: str) -> None:
-    smtp = cfg["smtp"]
+    """Send an alert to the configured recipients using the panel-wide SMTP settings."""
+    from app import mailer
     if not cfg.get("recipients"):
         raise ValueError("Brak adresów odbiorców")
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = smtp.get("sender") or smtp.get("username") or f"vps-panel@{os.uname().nodename if hasattr(os, 'uname') else 'localhost'}"
-    msg["To"] = ", ".join(cfg["recipients"])
-    msg.set_content(body)
-    host, port, security = smtp.get("host") or "localhost", int(smtp.get("port") or 25), smtp.get("security", "none")
-    if security == "ssl":
-        server = smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context())
-    else:
-        server = smtplib.SMTP(host, port, timeout=20)
-    try:
-        if security == "starttls":
-            server.starttls(context=ssl.create_default_context())
-        if smtp.get("username"):
-            server.login(smtp["username"], smtp.get("password", ""))
-        server.send_message(msg)
-    finally:
-        try:
-            server.quit()
-        except smtplib.SMTPException:
-            pass
+    mailer.send(cfg["recipients"], subject, body)
 
 
 def _record_alert(entry: dict) -> None:

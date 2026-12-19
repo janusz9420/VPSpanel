@@ -4,13 +4,18 @@ from pydantic import BaseModel
 from app import siteapps
 from app.routers import domains
 from app.system import validate_domain
-from app.users import current_user, require_domain
+from app.users import current_user, require_admin, require_domain
 
 router = APIRouter(prefix="/api/sites", tags=["sites"])
 
 
 class SiteAppInstall(BaseModel):
     app: str
+
+
+class LimitsIn(BaseModel):
+    disk_mb: int = 0  # 0 = bez limitu
+    db_mb: int = 0
 
 
 def _domain(request: Request, domain: str) -> str:
@@ -34,13 +39,26 @@ def site_info(domain: str, request: Request):
     domain = _domain(request, domain)
     root = siteapps.site_root(domains.NGINX_AVAILABLE, domain)
     rec = siteapps.load_sites().get(domain)
-    db_names = [rec["db"]["name"]] if rec and rec.get("db") else []
+    db = (rec or {}).get("db") or {}
+    db_names = [("pg:" if db.get("engine") == "postgresql" else "") + db["name"]] if db.get("name") else []
+    me = current_user(request)
+    if rec:
+        rec = dict(rec)
+        if db:
+            rec["db"] = dict(db)
+            # passwords of a client's site are sent to the client only — the admin does not see them
+            if me["role"] == "admin" and rec.get("owner") and rec["owner"] != me["username"]:
+                rec["db"]["password"] = None
+                rec["db"]["hidden"] = True
     return {
         "domain": domain,
         "root": str(root) if root else "",
         "php": siteapps.site_is_php(domains.NGINX_AVAILABLE, domain),
         "usage": siteapps.usage(domain, root, db_names),
-        "app": rec,
+        "app": rec if rec and rec.get("app") else None,
+        "site": rec or {},
+        "limits": (rec or {}).get("limits") or {},
+        "quota": (rec or {}).get("quota") or {},
         "job": siteapps.job(domain),
     }
 
@@ -74,3 +92,20 @@ def install_app(domain: str, payload: SiteAppInstall, request: Request):
     if not siteapps.start(app, domain, root, prefix):
         raise HTTPException(status_code=409, detail="Na tej stronie trwa już instalacja")
     return {"status": "started", "app": app}
+
+
+@router.put("/{domain}/limits")
+def set_limits(domain: str, payload: LimitsIn, request: Request):
+    require_admin(request)
+    domain = _domain(request, domain)
+    if not (0 <= payload.disk_mb <= 500 * 1024) or not (0 <= payload.db_mb <= 100 * 1024):
+        raise HTTPException(status_code=400, detail="Limit dysku 0-500 GB, bazy 0-100 GB (0 = bez limitu)")
+    from app import quotas
+    limits = {"disk_mb": payload.disk_mb, "db_mb": payload.db_mb}
+    siteapps.update_site(domain, {"limits": limits})
+    site = siteapps.load_sites()[domain]
+    if not payload.disk_mb and not payload.db_mb:
+        quotas.set_ftp_block(site.get("ftp_user", ""), False)
+        siteapps.update_site(domain, {"quota": {}})
+        return {"status": "saved", "limits": limits, "quota": {}}
+    return {"status": "saved", "limits": limits, "quota": quotas.check_site(domain, site)}

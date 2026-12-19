@@ -45,6 +45,13 @@ Zakładka **Logi i Monitoring**:
 
 > Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
 
+## Szybka strona dla klienta
+**Strony i Domeny → ⚡ Szybka strona dla klienta**: podajesz domenę i e-mail klienta, wybierasz aplikację (WordPress, sklep, czyste PHP, pusta strona) i bazę (MySQL/MariaDB, PostgreSQL, brak), suwakami ustawiasz miejsce na pliki i na bazę. Panel tworzy domenę z SSL, konto klienta w panelu (z wymuszoną zmianą hasła), bazę, konto FTP i instaluje aplikację, a dane dostępowe wysyła **tylko e-mailem do klienta** — administrator nie widzi wygenerowanych haseł. Jeśli wysyłka się nie uda, można ją ponowić (dane czekają w pamięci panelu do jego restartu).
+
+**Limity są miękkie**: panel co 10 minut mierzy zajętość. Przy 90% wysyła ostrzeżenie (do klienta i na adresy alarmów), po przekroczeniu limitu plików blokuje wgrywanie przez FTP, a po zwolnieniu miejsca odblokowuje. Przekroczenie limitu bazy daje tylko ostrzeżenie. Limity zmienisz w domenie: **Przegląd i aplikacje → Zmień limity**.
+
+**Ustawienia → Wysyłka e-maili**: jeden serwer SMTP dla całego panelu (dane klientów, limity, alarmy) i edytor szablonów wiadomości z podglądem oraz wysyłką przykładu.
+
 ## Aplikacje dla stron
 W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki strony, bazy danych, poczta) i można jednym kliknięciem zainstalować **WordPress (PL), WooCommerce, PrestaShop, OpenCart lub Joomlę**. Panel sam: doinstaluje PHP z rozszerzeniami i MariaDB (jeśli ich brak), utworzy bazę i użytkownika z losowym hasłem, pobierze najnowszą wersję, wpisze konfigurację (WordPress), ustawi właściciela plików `www-data`. Dane bazy widać w karcie aplikacji (hasło ukryte, przycisk „Pokaż”). Działa też dla zwykłych użytkowników na ich domenach. Folder strony musi być pusty.
 

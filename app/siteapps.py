@@ -43,10 +43,25 @@ def load_sites() -> dict:
     return json.loads(SITES_FILE.read_text(encoding="utf-8"))
 
 
+_sites_lock = threading.Lock()
+
+
 def _save_site(domain: str, record: dict) -> None:
-    sites = load_sites()
-    sites[domain] = record
-    _write_private(SITES_FILE, json.dumps(sites, indent=2, ensure_ascii=False))
+    """Merge `record` into the stored data of the site."""
+    with _sites_lock:
+        sites = load_sites()
+        sites.setdefault(domain, {}).update(record)
+        _write_private(SITES_FILE, json.dumps(sites, indent=2, ensure_ascii=False))
+
+
+update_site = _save_site
+
+
+def remove_site(domain: str) -> None:
+    with _sites_lock:
+        sites = load_sites()
+        if sites.pop(domain, None) is not None:
+            _write_private(SITES_FILE, json.dumps(sites, indent=2, ensure_ascii=False))
 
 
 # ---------- helpers ----------
@@ -87,6 +102,15 @@ def _dir_size(path: Path) -> int:
     return total
 
 
+def _pg_sizes(names: List[str]) -> Dict[str, int]:
+    out = {}
+    for n in names:
+        r = run_cmd(["sudo", "-u", "postgres", "psql", "-tAc", f"SELECT pg_database_size('{n.replace(chr(39), '')}')"])
+        if r.ok and r.stdout.strip().isdigit():
+            out[n] = int(r.stdout.strip())
+    return out
+
+
 def _db_sizes(names: List[str]) -> Dict[str, int]:
     if not names or not shutil.which("mysql"):
         return {}
@@ -110,7 +134,8 @@ def usage(domain: str, root: Optional[Path], db_names: List[str]) -> dict:
         return cached[1]
     files = _dir_size(root) if root else 0
     mail = _dir_size(Path(f"/var/mail/vhosts/{domain}"))
-    dbs = _db_sizes(db_names)
+    dbs = _db_sizes([n for n in db_names if not n.startswith("pg:")])
+    dbs.update(_pg_sizes([n[3:] for n in db_names if n.startswith("pg:")]))
     data = {"files": files, "mail": mail, "databases": sum(dbs.values()), "db_detail": dbs,
             "total": files + mail + sum(dbs.values()), "measured_at": datetime.now().strftime("%H:%M:%S")}
     _du_cache[key] = (time.time(), data)
@@ -146,7 +171,33 @@ def _ensure_mysql(notes: list) -> None:
 
 def _db_base(domain: str, prefix: str) -> str:
     base = re.sub(r"[^a-z0-9]", "_", domain.lower().split(".")[0])[:12] or "site"
+    login = prefix.rstrip("_")
+    if login and (login.startswith(base) or base.startswith(login)):
+        return login[:24]  # the login was made from the domain name — don't repeat it
     return f"{prefix}{base}"[:24]
+
+
+def _ensure_postgres(notes: list) -> None:
+    if shutil.which("psql"):
+        return
+    from app.routers import appstore
+    notes += appstore.install("postgresql")
+    notes.append("Zainstalowano PostgreSQL.")
+
+
+def create_pg_db(domain: str, prefix: str) -> dict:
+    name = f"{_db_base(domain, prefix)}_db"
+    exists = run_cmd(["sudo", "-u", "postgres", "psql", "-tAc", f"SELECT 1 FROM pg_database WHERE datname='{name}'"])
+    if exists.ok and exists.stdout.strip() == "1":
+        name = f"{name}_{secrets.token_hex(2)}"
+    user, password = name[:32], gen_password()
+    r = run_cmd(["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-c", f"CREATE USER {user} WITH PASSWORD '{password}';"])
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, "Tworzenie użytkownika PostgreSQL"))
+    r = run_cmd(["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-c", f"CREATE DATABASE {name} OWNER {user};"])
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, "Tworzenie bazy PostgreSQL"))
+    return {"engine": "postgresql", "host": "localhost", "name": name, "user": user, "password": password}
 
 
 def _create_db(domain: str, prefix: str, app: str) -> dict:

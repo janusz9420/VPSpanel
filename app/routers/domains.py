@@ -47,6 +47,10 @@ def delete_domain(domain: str, request: Request):
     (NGINX_AVAILABLE / domain).unlink(missing_ok=True)
     run_cmd(["systemctl", "reload", "nginx"])
     remove_domain_everywhere(domain)
+    from app import quotas, siteapps
+    site = siteapps.load_sites().get(domain) or {}
+    quotas.set_ftp_block(site.get("ftp_user", ""), False)
+    siteapps.remove_site(domain)
     return {"status": "deleted", "domain": domain}
 
 
@@ -225,6 +229,28 @@ class FTPCreate(BaseModel):
     password: str
 
 
+def create_ftp_user(domain: str, username: str, password: str, home_dir: str = "") -> str:
+    """Create a system FTP account locked to the site folder. Returns the folder."""
+    if run_cmd(["id", "-u", username]).ok:
+        # Never reset the password of an existing system account (e.g. root).
+        raise FileExistsError(f"Użytkownik systemowy {username} już istnieje")
+    if not home_dir:
+        site_user = domain.replace(".", "_").replace("-", "_")[:24]
+        home_dir = f"/home/{site_user}/htdocs/{domain}"
+    Path(home_dir).mkdir(parents=True, exist_ok=True)
+    res = run_cmd(["useradd", "-d", home_dir, "-s", "/usr/sbin/nologin", username])
+    if not res.ok:
+        raise RuntimeError(cmd_error(res, "Tworzenie konta FTP"))
+    pw_res = run_cmd(["chpasswd"], input_text=f"{username}:{password}\n")
+    if not pw_res.ok:
+        raise RuntimeError(cmd_error(pw_res, "Ustawianie hasła FTP"))
+    # give the FTP account write access to the site folder (ACL keeps other accounts working)
+    acl = run_cmd(["setfacl", "-R", "-m", f"u:{username}:rwX", "-m", f"d:u:{username}:rwX", home_dir])
+    if not acl.ok:
+        run_cmd(["chown", "-R", f"{username}:{username}", home_dir])
+    return home_dir
+
+
 @router.post("/ftp")
 def create_ftp_account(payload: FTPCreate, request: Request):
     try:
@@ -234,29 +260,14 @@ def create_ftp_account(payload: FTPCreate, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     require_domain(request, domain)
     require_own_prefix(request, username)
-    if run_cmd(["id", "-u", username]).ok:
-        # Never reset the password of an existing system account (e.g. root).
-        raise HTTPException(status_code=409, detail=f"Użytkownik systemowy {username} już istnieje")
-
-    site_user = domain.replace(".", "_").replace("-", "_")[:24]
-    home_dir = f"/home/{site_user}/htdocs/{domain}"
-    Path(home_dir).mkdir(parents=True, exist_ok=True)
-
-    res = run_cmd(["useradd", "-d", home_dir, "-s", "/usr/sbin/nologin", username])
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=cmd_error(res))
-
     if not payload.password or any(c in payload.password for c in ":\r\n"):
         raise HTTPException(status_code=400, detail="Hasło nie może być puste ani zawierać ':' lub nowych linii")
-    pw_res = run_cmd(["chpasswd"], input_text=f"{username}:{payload.password}\n")
-    if not pw_res.ok:
-        raise HTTPException(status_code=500, detail=cmd_error(pw_res, "Ustawianie hasła FTP"))
-
-    # give the FTP account write access to the site folder (ACL keeps other accounts working)
-    acl = run_cmd(["setfacl", "-R", "-m", f"u:{username}:rwX", "-m", f"d:u:{username}:rwX", home_dir])
-    if not acl.ok:
-        run_cmd(["chown", "-R", f"{username}:{username}", home_dir])
-
+    try:
+        home_dir = create_ftp_user(domain, username, payload.password)
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
     return {"status": "created", "username": username, "domain": domain, "home": home_dir}
 
 
