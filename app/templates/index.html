@@ -76,6 +76,10 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           Logi i Monitoring
         </button>
+        <button onclick="showView('backups', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
+          Kopie zapasowe
+        </button>
         <button onclick="showView('firewall', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
           Firewall i Usługi
@@ -272,6 +276,7 @@
         <div class="flex justify-between items-center">
           <h2 class="text-sm font-medium text-zinc-400">Kontenery i stosy Docker</h2>
           <div class="flex gap-2">
+            <button onclick="installDocker()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Zainstaluj Docker</button>
             <button onclick="loadContainers()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-zinc-200">Odśwież</button>
             <button onclick="openModal('compose')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Wdróż Compose</button>
           </div>
@@ -283,12 +288,24 @@
 
       <!-- VIEW: Files -->
       <div id="view-files" class="main-view hidden space-y-4">
-        <div class="flex gap-3">
+        <div class="flex gap-2">
+          <button onclick="goParentDir()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">↑ W górę</button>
           <input id="filePathInput" type="text" value="/home" class="flex-1 px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white" />
-          <button onclick="loadFiles()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz katalog</button>
+          <button onclick="loadFiles()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz</button>
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div id="filesList" class="divide-y divide-zinc-800 text-sm px-6"></div>
+        </div>
+      </div>
+
+      <!-- VIEW: Backups -->
+      <div id="view-backups" class="main-view hidden space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 class="text-sm font-medium text-zinc-400">Kopie zapasowe (.tar.gz)</h2>
+          <button onclick="openModal('backup')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz kopię</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-6 text-sm text-zinc-400">
+          Kopie zapasowe zapisywane są na serwerze w katalogu <code class="text-zinc-200">/var/backups/linux-panel/</code>. Kliknij „+ Utwórz kopię”, aby zarchiwizować wybrany folder (np. <code class="text-zinc-200">/home</code>).
         </div>
       </div>
 
@@ -306,8 +323,15 @@
       <!-- VIEW: Firewall & Services -->
       <div id="view-firewall" class="main-view hidden space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW) i usługi systemowe</h2>
-          <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Otwórz port UFW</button>
+          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW), otwarte porty i usługi</h2>
+          <div class="flex gap-2">
+            <button onclick="loadFirewall()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież porty</button>
+            <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Otwórz port UFW</button>
+          </div>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+          <h3 class="text-sm font-semibold text-white">Aktywne reguły UFW i nasłuchujące porty</h3>
+          <pre id="firewallPreview" class="p-3.5 rounded-lg bg-[#09090b] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-60">Ładowanie...</pre>
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
@@ -358,7 +382,7 @@
 
   <script>
     let activeDomain = '';
-    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', firewall: 'Firewall i Usługi', settings: 'Ustawienia i Aktualizacje' };
+    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', backups: 'Kopie zapasowe', firewall: 'Firewall i Usługi', settings: 'Ustawienia i Aktualizacje' };
 
     function showAlert(msg, isError = false) {
       const el = document.getElementById('alert');
@@ -486,7 +510,7 @@
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
       if (view === 'logs') loadLogs();
-      if (view === 'firewall') loadServicesTable();
+      if (view === 'firewall') { loadServicesTable(); loadFirewall(); }
       if (view === 'settings') loadUpdates();
     }
 
@@ -689,12 +713,22 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    async function loadFirewall() {
+      const el = document.getElementById('firewallPreview');
+      try {
+        const res = await fetch('/api/server/firewall');
+        const data = await res.json();
+        el.textContent = `=== UFW ===\n${data.ufw}\n\n=== NASŁUCHUJĄCE PORTY (ss -tulpn) ===\n${data.listening}`;
+      } catch (_) { el.textContent = 'Błąd pobierania portów.'; }
+    }
+
     async function allowPort(e) {
       e.preventDefault();
       try {
         const data = await api('/api/server/firewall/allow', { port: parseInt(document.getElementById('fwPort').value, 10), protocol: 'tcp' });
         closeModal();
         showAlert(`Otwarto port ${data.port}/tcp`);
+        loadFirewall();
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -721,6 +755,54 @@
       catch (err) { showAlert(err.message, true); }
     }
 
+    async function installDocker() {
+      try {
+        showAlert('Instalowanie Docker + Compose...');
+        await api('/api/containers/install', {});
+        showAlert('Zainstalowano Docker!');
+        loadContainers();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    function goParentDir() {
+      const inp = document.getElementById('filePathInput');
+      const parts = inp.value.replace(/\/+$/, '').split('/');
+      parts.pop();
+      inp.value = parts.join('/') || '/';
+      loadFiles();
+    }
+
+    function openDir(path) {
+      document.getElementById('filePathInput').value = path;
+      loadFiles();
+    }
+
+    async function editFileModal(path) {
+      try {
+        const res = await fetch(`/api/files/read?path=${encodeURIComponent(path)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd odczytu');
+        document.getElementById('modalTitle').textContent = path;
+        document.getElementById('modalBody').innerHTML = `
+          <form onsubmit="saveFileEdit(event, '${path.replace(/'/g, "\\'")}')" class="space-y-3">
+            <textarea id="fileEditContent" rows="10" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white"></textarea>
+            <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zapisz plik</button>
+          </form>
+        `;
+        document.getElementById('fileEditContent').value = data.content;
+        document.getElementById('appModal').classList.remove('hidden');
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function saveFileEdit(e, path) {
+      e.preventDefault();
+      try {
+        await api('/api/files/write', { path, content: document.getElementById('fileEditContent').value });
+        closeModal();
+        showAlert(`Zapisano ${path}`);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     async function loadFiles() {
       const el = document.getElementById('filesList');
       const path = document.getElementById('filePathInput').value;
@@ -728,11 +810,12 @@
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
         const data = await res.json();
         if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${data.detail}</div>`; return; }
+        if (!data.entries.length) { el.innerHTML = `<div class="py-4 text-zinc-500">Katalog jest pusty.</div>`; return; }
         el.innerHTML = data.entries.map(f => `
-          <div class="py-2.5 flex justify-between items-center">
-            <span class="${f.is_dir ? 'text-zinc-100 font-medium' : 'text-zinc-200'}">${f.is_dir ? '📁' : '📄'} ${f.name}</span>
-            <span class="text-xs text-zinc-500">${f.is_dir ? 'Katalog' : f.size + ' B'}</span>
-          </div>
+          <button onclick="${f.is_dir ? `openDir('${f.path.replace(/'/g, "\\'")}')` : `editFileModal('${f.path.replace(/'/g, "\\'")}')`}" class="w-full py-2.5 flex justify-between items-center text-left hover:bg-zinc-900/40 px-2 rounded transition">
+            <span class="${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'}">${f.is_dir ? '📁' : '📄'} ${f.name}</span>
+            <span class="text-xs text-zinc-500">${f.is_dir ? 'Otwórz' : f.size + ' B'}</span>
+          </button>
         `).join('');
       } catch (_) {}
     }

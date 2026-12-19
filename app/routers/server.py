@@ -53,6 +53,16 @@ def control_service(payload: ServiceAction):
     return {"status": "ok", "service": payload.service, "action": payload.action}
 
 
+@router.get("/firewall")
+def get_firewall_and_ports():
+    ufw = run_cmd(["ufw", "status", "numbered"])
+    ports = run_cmd(["ss", "-tulpn"])
+    return {
+        "ufw": ufw.stdout if ufw.ok else (ufw.stderr or "UFW nieaktywny / brak"),
+        "listening": ports.stdout if ports.ok else (ports.stderr or "Brak danych o portach"),
+    }
+
+
 @router.post("/firewall/allow")
 def allow_port(payload: FirewallRule):
     if not (1 <= payload.port <= 65535):

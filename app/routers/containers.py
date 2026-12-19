@@ -62,3 +62,13 @@ def deploy_compose(payload: ComposeDeploy):
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
     return {"status": "deployed", "stack": payload.name, "path": str(compose_file)}
+
+
+@router.post("/install")
+def install_docker():
+    run_cmd(["apt-get", "update", "-y"])
+    res = run_cmd(["apt-get", "install", "-y", "docker.io", "docker-compose-v2"], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    run_cmd(["systemctl", "enable", "--now", "docker"])
+    return {"status": "installed"}
