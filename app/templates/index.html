@@ -108,19 +108,19 @@
       <div id="view-overview" class="main-view space-y-6">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
-            <div><div class="text-xs text-zinc-400">CPU</div><div class="text-2xl font-bold text-white mt-1">12%</div><div class="text-[11px] text-zinc-500 mt-0.5">4 vCPU</div></div>
-            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">12%</div>
+            <div><div class="text-xs text-zinc-400">CPU</div><div id="statCpu" class="text-2xl font-bold text-white mt-1">--%</div><div id="statCpuSub" class="text-[11px] text-zinc-500 mt-0.5">-- vCPU</div></div>
+            <div id="statCpuBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">--%</div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
-            <div><div class="text-xs text-zinc-400">Pamięć RAM</div><div class="text-2xl font-bold text-white mt-1">24%</div><div class="text-[11px] text-zinc-500 mt-0.5">1.9 / 8 GB</div></div>
-            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">24%</div>
+            <div><div class="text-xs text-zinc-400">Pamięć RAM</div><div id="statRam" class="text-2xl font-bold text-white mt-1">--%</div><div id="statRamSub" class="text-[11px] text-zinc-500 mt-0.5">-- / -- GB</div></div>
+            <div id="statRamBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">--%</div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
-            <div><div class="text-xs text-zinc-400">Dysk NVMe</div><div class="text-2xl font-bold text-white mt-1">18%</div><div class="text-[11px] text-zinc-500 mt-0.5">28 / 160 GB</div></div>
-            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">18%</div>
+            <div><div class="text-xs text-zinc-400">Dysk</div><div id="statDisk" class="text-2xl font-bold text-white mt-1">--%</div><div id="statDiskSub" class="text-[11px] text-zinc-500 mt-0.5">-- / -- GB</div></div>
+            <div id="statDiskBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">--%</div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
-            <div><div class="text-xs text-zinc-400">Load Avg</div><div class="text-2xl font-bold text-white mt-1">0.21</div><div class="text-[11px] text-emerald-400 mt-0.5">Płynna praca</div></div>
+            <div><div class="text-xs text-zinc-400">Load Avg</div><div id="statLoad" class="text-2xl font-bold text-white mt-1">--</div><div class="text-[11px] text-emerald-400 mt-0.5">Live</div></div>
             <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">OK</div>
           </div>
         </div>
@@ -128,7 +128,7 @@
         <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
           <h2 class="text-sm font-semibold text-white mb-4">Informacje o systemie</h2>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Hostname</span><div class="text-zinc-200 font-medium mt-1">linux-prod-01</div></div>
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Hostname</span><div id="statHost" class="text-zinc-200 font-medium mt-1">--</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Web Server</span><div class="text-zinc-200 font-medium mt-1">Nginx + Certbot</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">DNS / Poczta</span><div class="text-zinc-200 font-medium mt-1">Bind9 + Postfix</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Silniki DB</span><div class="text-zinc-200 font-medium mt-1">MySQL, PG, Redis, Supabase</div></div>
@@ -441,7 +441,12 @@
       modal.classList.remove('hidden');
     }
 
+    function hideAlert() {
+      document.getElementById('alert').classList.add('hidden');
+    }
+
     function showView(view, btn) {
+      hideAlert();
       document.querySelectorAll('.main-view').forEach(el => el.classList.add('hidden'));
       document.getElementById(`view-${view}`).classList.remove('hidden');
       document.getElementById('backBtn').classList.add('hidden');
@@ -459,6 +464,7 @@
     }
 
     function openDomain(domain) {
+      hideAlert();
       activeDomain = domain;
       document.querySelectorAll('.main-view').forEach(el => el.classList.add('hidden'));
       document.getElementById('view-domain-workspace').classList.remove('hidden');
@@ -469,29 +475,65 @@
     }
 
     function switchDomainTab(tab, btn) {
+      hideAlert();
       document.querySelectorAll('.dtab-view').forEach(el => el.classList.add('hidden'));
       document.getElementById(`dtab-${tab}`).classList.remove('hidden');
       document.querySelectorAll('.dtab-btn').forEach(b => b.className = 'dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm');
       btn.className = 'dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
     }
 
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/server/stats');
+        const s = await res.json();
+        document.getElementById('statCpu').textContent = `${s.cpu_percent}%`;
+        document.getElementById('statCpuBadge').textContent = `${s.cpu_percent}%`;
+        document.getElementById('statCpuSub').textContent = `${s.cpu_count} vCPU`;
+        document.getElementById('statRam').textContent = `${s.ram_percent}%`;
+        document.getElementById('statRamBadge').textContent = `${s.ram_percent}%`;
+        document.getElementById('statRamSub').textContent = `${s.ram_used_gb} / ${s.ram_total_gb} GB`;
+        document.getElementById('statDisk').textContent = `${s.disk_percent}%`;
+        document.getElementById('statDiskBadge').textContent = `${s.disk_percent}%`;
+        document.getElementById('statDiskSub').textContent = `${s.disk_used_gb} / ${s.disk_total_gb} GB`;
+        document.getElementById('statLoad').textContent = s.load_avg;
+        document.getElementById('statHost').textContent = s.hostname;
+      } catch (_) {}
+    }
+
     async function loadDomains() {
       const tbody = document.getElementById('domainsTableBody');
-      let list = ['przyklad.pl'];
+      let list = [];
       try {
         const res = await fetch('/api/domains');
         const data = await res.json();
-        if (data.domains && data.domains.length) list = data.domains;
+        list = data.domains || [];
       } catch (_) {}
+      if (!list.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-6 text-center text-sm text-zinc-500">Brak domen. Kliknij „+ Utwórz domenę”.</td></tr>`;
+        return;
+      }
       tbody.innerHTML = list.map(d => `
         <tr class="hover:bg-zinc-900/50 transition">
           <td class="px-6 py-3.5 font-medium text-white">${d}</td>
           <td class="px-6 py-3.5 text-xs text-zinc-400">/home/.../htdocs/${d}</td>
           <td class="px-6 py-3.5 text-xs text-zinc-400">Let's Encrypt</td>
           <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Aktywna</span></td>
-          <td class="px-6 py-3.5 text-right"><button onclick="openDomain('${d}')" class="px-3 py-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 text-xs font-medium">Zarządzaj</button></td>
+          <td class="px-6 py-3.5 text-right space-x-2">
+            <button onclick="openDomain('${d}')" class="px-3 py-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 text-xs font-medium">Zarządzaj</button>
+            <button onclick="deleteDomain('${d}')" class="px-3 py-1 rounded bg-red-600/80 hover:bg-red-600 text-white text-xs font-medium">Usuń</button>
+          </td>
         </tr>
       `).join('');
+    }
+
+    async function deleteDomain(domain) {
+      try {
+        const res = await fetch(`/api/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd usuwania');
+        showAlert(`Usunięto domenę ${domain}`);
+        loadDomains();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     function loadEnginesTable() {
@@ -715,6 +757,7 @@
       document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
     })();
 
+    loadStats();
     loadDomains();
   </script>
 </body>

@@ -33,6 +33,18 @@ def list_domains():
     return {"domains": sorted(domains)}
 
 
+@router.delete("/{domain}")
+def delete_domain(domain: str):
+    try:
+        domain = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    (NGINX_ENABLED / domain).unlink(missing_ok=True)
+    (NGINX_AVAILABLE / domain).unlink(missing_ok=True)
+    run_cmd(["systemctl", "reload", "nginx"])
+    return {"status": "deleted", "domain": domain}
+
+
 @router.post("")
 def add_domain(payload: DomainCreate):
     try:

@@ -1,3 +1,6 @@
+import os
+import shutil
+import socket
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -101,11 +104,46 @@ def get_logs(source: str = "nginx_error", lines: int = 50):
 
 @router.get("/stats")
 def get_stats():
-    uptime = run_cmd(["uptime", "-p"])
-    df = run_cmd(["df", "-h", "/"])
-    free = run_cmd(["free", "-m"])
+    hostname = socket.gethostname()
+    cpu_count = os.cpu_count() or 1
+    try:
+        load1, _, _ = os.getloadavg()
+        cpu_pct = min(100, round((load1 / cpu_count) * 100))
+        load_str = f"{load1:.2f}"
+    except OSError:
+        cpu_pct = 0
+        load_str = "0.00"
+
+    ram_total_gb, ram_used_gb, ram_pct = 0.0, 0.0, 0
+    meminfo = Path("/proc/meminfo")
+    if meminfo.exists():
+        info = {}
+        for line in meminfo.read_text(encoding="utf-8").splitlines():
+            parts = line.split()
+            if len(parts) >= 2:
+                info[parts[0].rstrip(":")] = int(parts[1])
+        total_kb = info.get("MemTotal", 0)
+        avail_kb = info.get("MemAvailable", info.get("MemFree", 0))
+        if total_kb:
+            used_kb = max(0, total_kb - avail_kb)
+            ram_total_gb = round(total_kb / 1024 / 1024, 1)
+            ram_used_gb = round(used_kb / 1024 / 1024, 1)
+            ram_pct = round((used_kb / total_kb) * 100)
+
+    disk = shutil.disk_usage("/")
+    disk_total_gb = round(disk.total / (1024 ** 3), 1)
+    disk_used_gb = round(disk.used / (1024 ** 3), 1)
+    disk_pct = round((disk.used / disk.total) * 100) if disk.total else 0
+
     return {
-        "uptime": uptime.stdout or "N/A",
-        "disk": df.stdout or "N/A",
-        "memory": free.stdout or "N/A",
+        "hostname": hostname,
+        "cpu_count": cpu_count,
+        "cpu_percent": cpu_pct,
+        "ram_used_gb": ram_used_gb,
+        "ram_total_gb": ram_total_gb,
+        "ram_percent": ram_pct,
+        "disk_used_gb": disk_used_gb,
+        "disk_total_gb": disk_total_gb,
+        "disk_percent": disk_pct,
+        "load_avg": load_str,
     }
