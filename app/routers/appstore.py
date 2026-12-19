@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/appstore", tags=["appstore"])
 PANEL_CERT_DIR = Path("/opt/vps-panel/certs")
 ADMINER_DIR = Path("/var/www/adminer")
 ADMINER_PORT = 8081
+ADMINER_SITE = Path("/etc/nginx/sites-available/vps-panel-adminer")
 
 MONGO_SCRIPT = r"""
 set -e
@@ -203,7 +204,7 @@ _lock = threading.Lock()
 def is_installed(cid: str) -> bool:
     c = COMPONENTS[cid]
     if c.get("special") == "adminer":
-        return (ADMINER_DIR / "index.php").exists()
+        return (ADMINER_DIR / "index.php").exists() and ADMINER_SITE.exists()
     if "detect_cmd" in c:
         return shutil.which(c["detect_cmd"][0]) is not None and run_cmd(c["detect_cmd"]).ok
     if "detect" in c:
@@ -263,6 +264,9 @@ def _setup_fail2ban() -> list:
 
 
 def _setup_adminer() -> list:
+    # nginx serves Adminer: install it if missing (e.g. after another panel took its own nginx away)
+    if not shutil.which("nginx") and not Path("/usr/sbin/nginx").exists():
+        _apt(["nginx"])
     if not Path("/run/php").exists() or not list(Path("/run/php").glob("php*-fpm.sock")):
         _apt(["php-fpm", "php-mysql", "php-pgsql"])
     ADMINER_DIR.mkdir(parents=True, exist_ok=True)
@@ -270,7 +274,9 @@ def _setup_adminer() -> list:
     if not res.ok:
         raise RuntimeError(cmd_error(res, "Pobieranie Adminera"))
     cert, key = PANEL_CERT_DIR / "cert.pem", PANEL_CERT_DIR / "key.pem"
-    site = Path("/etc/nginx/sites-available/vps-panel-adminer")
+    site = ADMINER_SITE
+    site.parent.mkdir(parents=True, exist_ok=True)
+    Path("/etc/nginx/sites-enabled").mkdir(parents=True, exist_ok=True)
     site.write_text(f"""server {{
     listen {ADMINER_PORT} ssl;
     server_name _;
@@ -291,8 +297,14 @@ def _setup_adminer() -> list:
     test = run_cmd(["nginx", "-t"])
     if not test.ok:
         raise RuntimeError(cmd_error(test, "nginx -t"))
+    # start nginx if it was not running (reload alone does nothing then), then check it answers
+    run_cmd(["systemctl", "enable", "--now", "nginx"])
     run_cmd(["systemctl", "reload", "nginx"])
     _ufw_allow(f"{ADMINER_PORT}/tcp", "Adminer")
+    check = run_cmd(["curl", "-ks", "-o", "/dev/null", "-w", "%{http_code}", f"https://127.0.0.1:{ADMINER_PORT}/"], timeout=30)
+    if check.stdout.strip() not in ("200", "302", "403"):
+        st = run_cmd(["systemctl", "status", "nginx", "--no-pager", "-n", "10"])
+        raise RuntimeError(f"Adminer nie odpowiada na porcie {ADMINER_PORT} (nginx: {check.stdout.strip() or 'brak odpowiedzi'}).\n{st.stdout[-1200:]}")
     return [f"Adminer: https://<adres-serwera>:{ADMINER_PORT} — logujesz się użytkownikiem i hasłem bazy danych"]
 
 
@@ -482,7 +494,7 @@ def start_upgrade(payload: InstallIn, request: Request):
 
 @router.get("/adminer")
 def adminer_status(request: Request):
-    require_admin(request)
+    # clients too: Adminer only lets in someone with a database login, and a client knows only their own
     return {"installed": is_installed("adminer"), "port": ADMINER_PORT}
 
 

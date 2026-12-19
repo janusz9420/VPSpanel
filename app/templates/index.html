@@ -1081,8 +1081,10 @@
           card.innerHTML = `<div class="bg-red-500/10 border border-red-500/30 rounded-xl p-5"><div class="text-sm font-semibold text-red-400">Instalacja ${escapeHtml(appName(job.app))} nie powiodła się</div><div class="text-xs text-red-300 whitespace-pre-wrap mt-2">${escapeHtml(job.error)}</div></div>`;
         } else card.innerHTML = '';
         const rec = d.app;
+        const adm = rec && (rec.db || {}).name ? await adminerInfo() : null;
         if (rec && job.state !== 'running') {
           const db = rec.db || {};
+          const admUrl = adm && adm.installed ? `https://${location.hostname}:${adm.port}/?${db.engine === 'postgresql' ? 'pgsql' : 'server'}=localhost&username=${encodeURIComponent(db.user || '')}&db=${encodeURIComponent(db.name || '')}` : '';
           card.innerHTML += `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 ${job.state === 'error' ? 'mt-4' : ''}">
             <div class="flex flex-wrap justify-between items-start gap-2">
               <div><div class="text-sm font-semibold text-white">${escapeHtml(rec.app_name)} <span class="ml-1 px-2 py-0.5 rounded text-[11px] bg-emerald-500/15 text-emerald-400">zainstalowano ${escapeHtml(rec.installed_at)}</span></div>
@@ -1096,6 +1098,8 @@
                 ${db.hidden ? '<span class="text-[11px] text-zinc-500">🔒 znane tylko klientowi (wysłane e-mailem)</span>' : `<span class="flex items-center gap-2"><span id="siteDbPass" data-pass="${escapeHtml(db.password)}" class="font-mono text-xs text-white">••••••••••••</span>
                 <button onclick="toggleSitePass(this)" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
                 <button onclick="navigator.clipboard.writeText(document.getElementById('siteDbPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span>`}</div>
+              ${admUrl ? `<div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Podgląd i edycja bazy</span>
+                <a href="${escapeHtml(admUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Otwórz w Adminerze ↗</a></div>` : ''}
             </div>` : ''}
             ${rec.app_admin ? `<div class="mt-3 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
               <div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">Panel administracyjny</span><a href="${escapeHtml(rec.app_admin.url)}" target="_blank" rel="noopener" class="font-mono text-xs text-sky-400 hover:underline">${escapeHtml(rec.app_admin.url)}</a></div>
@@ -1760,6 +1764,12 @@
 
     let appStorePoll = null;
     const APP_GROUPS = { db: 'Bazy danych i cache', dev: 'Języki i narzędzia', server: 'Serwer i bezpieczeństwo' };
+    let adminerCache = null;
+    async function adminerInfo() {
+      if (!adminerCache) adminerCache = fetch('/api/appstore/adminer').then(r => r.ok ? r.json() : null).catch(() => null);
+      return adminerCache;
+    }
+
     async function loadAdminerLink() {
       const a = document.getElementById('adminerLink');
       try {
@@ -1771,6 +1781,7 @@
 
     let appStoreTab = 'sites', appStoreCache = null;
     async function loadAppStore(useCache = false) {
+      if (!useCache) adminerCache = null;
       try {
         let d = useCache && appStoreCache;
         if (!d) {
