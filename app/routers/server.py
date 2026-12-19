@@ -266,3 +266,83 @@ def update_panel_from_git():
     # request half-way and report a bogus error to the browser.
     run_cmd(["systemctl", "restart", "--no-block", "vps-panel"])
     return {"status": "panel_updated"}
+
+
+MYSQL_SYSTEM_DBS = {"information_schema", "mysql", "performance_schema", "sys"}
+
+
+def _mysql_databases() -> list:
+    if not shutil.which("mysql"):
+        return []
+    r = run_cmd(["mysql", "-N", "-B", "-e", "SHOW DATABASES"], timeout=15)
+    return [d for d in r.stdout.split() if d not in MYSQL_SYSTEM_DBS] if r.ok else []
+
+
+def _pg_databases() -> list:
+    if not shutil.which("psql"):
+        return []
+    r = run_cmd(["sudo", "-u", "postgres", "psql", "-At", "-c",
+                 "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres'"], timeout=15)
+    return r.stdout.split() if r.ok else []
+
+
+def _ftp_accounts() -> int:
+    """Accounts the panel creates for FTP: regular users (uid >= 1000) with the nologin shell."""
+    try:
+        lines = Path("/etc/passwd").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 0
+    n = 0
+    for line in lines:
+        parts = line.split(":")
+        if len(parts) >= 7 and parts[2].isdigit() and 1000 <= int(parts[2]) < 65534 and parts[6].endswith("nologin"):
+            n += 1
+    return n
+
+
+@router.get("/summary")
+def get_summary():
+    """Counters for the overview page: sites, users, databases, mailboxes and so on."""
+    from app import backups as backups_core, siteapps
+    from app.routers import appstore, domains, email
+    from app.users import load_users
+
+    sites = [p.name for p in domains.NGINX_AVAILABLE.iterdir() if p.is_file() and p.name != "default"] \
+        if domains.NGINX_AVAILABLE.exists() else []
+    users = list(load_users().values())
+    mailboxes = []
+    if email.VIRTUAL_MAILBOX_FILE.exists():
+        mailboxes = [l.split()[0] for l in email.VIRTUAL_MAILBOX_FILE.read_text(encoding="utf-8").splitlines()
+                     if l.strip() and not l.strip().startswith("#")]
+    le = Path("/etc/letsencrypt/live")
+    certs = [p for p in le.iterdir() if p.is_dir()] if le.exists() else []
+    site_recs = siteapps.load_sites()
+    apps = {}
+    for rec in site_recs.values():
+        if rec.get("app_name"):
+            apps[rec["app_name"]] = apps.get(rec["app_name"], 0) + 1
+    my, pg = _mysql_databases(), _pg_databases()
+    containers = None
+    if shutil.which("docker"):
+        r = run_cmd(["docker", "ps", "-q"], timeout=10)
+        containers = len(r.stdout.split()) if r.ok else None
+    jobs = backups_core.load_jobs()
+    components = [c["name"] for cid, c in appstore.COMPONENTS.items() if appstore.is_installed(cid)]
+    return {
+        "sites": len(sites),
+        "sites_ssl": len(certs),
+        "sites_with_app": sum(apps.values()),
+        "apps": apps,
+        "users": len(users),
+        "admins": sum(1 for u in users if u.get("role") == "admin"),
+        "clients": sum(1 for u in users if u.get("role") != "admin"),
+        "databases": len(my) + len(pg),
+        "databases_mysql": len(my),
+        "databases_pg": len(pg),
+        "mailboxes": len(mailboxes),
+        "ftp_accounts": _ftp_accounts(),
+        "containers": containers,
+        "backup_jobs": len(jobs),
+        "backup_jobs_active": sum(1 for j in jobs if j.get("enabled")),
+        "components": components,
+    }

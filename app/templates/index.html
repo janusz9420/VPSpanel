@@ -146,13 +146,24 @@
           </div>
         </div>
 
+        <div class="admin-only bg-[#111113] border border-zinc-800 rounded-xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-sm font-semibold text-white">Zasoby panelu</h2>
+            <span id="sumUpdated" class="text-[11px] text-zinc-500"></span>
+          </div>
+          <div id="summaryTiles" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div class="col-span-full text-xs text-zinc-500">Liczenie…</div>
+          </div>
+          <div id="summaryApps" class="mt-4 text-xs text-zinc-400"></div>
+        </div>
+
         <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
           <h2 class="text-sm font-semibold text-white mb-4">Informacje o systemie</h2>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Hostname</span><div id="statHost" class="text-zinc-200 font-medium mt-1">--</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Web Server</span><div class="text-zinc-200 font-medium mt-1">Nginx + Certbot</div></div>
             <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">DNS / Poczta</span><div class="text-zinc-200 font-medium mt-1">Bind9 + Postfix</div></div>
-            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Silniki DB</span><div class="text-zinc-200 font-medium mt-1">MySQL, PG, Redis, Supabase</div></div>
+            <div class="p-3 rounded-lg bg-[#09090b] border border-zinc-800"><span class="text-zinc-500">Zainstalowane komponenty</span><div id="statComponents" class="text-zinc-200 font-medium mt-1">--</div></div>
           </div>
         </div>
       </div>
@@ -937,6 +948,7 @@
         btn.className = keep(btn) + 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left';
       }
       if (view === 'websites') loadDomains();
+      if (view === 'overview') loadSummary();
       if (view === 'databases') loadEnginesTable();
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
@@ -1365,6 +1377,46 @@
         document.getElementById('statLoad').textContent = s.load_avg;
         document.getElementById('statHost').textContent = s.hostname;
       } catch (_) {}
+    }
+
+    function goToView(view) {
+      const nav = [...document.querySelectorAll('.nav-btn')].find(b => (b.getAttribute('onclick') || '').startsWith(`showView('${view}'`));
+      showView(view, nav);
+    }
+
+    async function loadSummary() {
+      const box = document.getElementById('summaryTiles');
+      if (!box || document.body.classList.contains('role-user')) return;
+      try {
+        const res = await fetch('/api/server/summary');
+        const s = await readJson(res);
+        if (!res.ok) throw new Error(errText(s, 'Błąd'));
+        const tile = (label, value, sub, view) => `
+          <button ${view ? `onclick="goToView('${view}')"` : 'disabled'} class="text-left p-4 rounded-lg bg-[#09090b] border border-zinc-800 ${view ? 'hover:border-zinc-600 transition' : 'cursor-default'}">
+            <div class="text-[11px] text-zinc-500">${label}</div>
+            <div class="text-2xl font-bold text-white mt-1 tabular-nums">${value}</div>
+            <div class="text-[11px] text-zinc-500 mt-0.5">${sub}</div>
+          </button>`;
+        const tiles = [
+          tile('Strony / domeny', s.sites, `${s.sites_ssl} z certyfikatem SSL`, 'websites'),
+          tile('Użytkownicy panelu', s.users, `${s.admins} admin. · ${s.clients} klient.`, 'users'),
+          tile('Bazy danych', s.databases, `MySQL/MariaDB ${s.databases_mysql} · PostgreSQL ${s.databases_pg}`, 'databases'),
+          tile('Skrzynki e-mail', s.mailboxes, 'w Postfix', ''),
+          tile('Konta FTP', s.ftp_accounts, 'konta systemowe bez powłoki', ''),
+          tile('Aplikacje na stronach', s.sites_with_app, 'WordPress, sklepy, Moodle…', 'appstore'),
+          tile('Kopie zapasowe', s.backup_jobs, `${s.backup_jobs_active} harmonogramów włączonych`, 'backups'),
+        ];
+        if (s.containers !== null && s.containers !== undefined) tiles.push(tile('Kontenery Docker', s.containers, 'uruchomione', 'containers'));
+        box.innerHTML = tiles.join('');
+        const apps = Object.entries(s.apps || {}).sort((a, b) => b[1] - a[1]);
+        document.getElementById('summaryApps').innerHTML = apps.length
+          ? 'Aplikacje: ' + apps.map(([n, c]) => `<span class="inline-block px-2 py-0.5 mr-1 mt-1 rounded bg-zinc-800 text-zinc-200">${escapeHtml(n)} × ${c}</span>`).join('')
+          : '';
+        document.getElementById('statComponents').textContent = (s.components || []).join(', ') || 'brak';
+        document.getElementById('sumUpdated').textContent = 'stan na ' + new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        box.innerHTML = `<div class="col-span-full text-xs text-red-400">Nie udało się policzyć zasobów: ${escapeHtml(e.message)}</div>`;
+      }
     }
 
     async function loadDomains() {
@@ -2430,6 +2482,7 @@
         showView('websites', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Strony i Domeny'));
       } else {
         loadStats();
+        loadSummary();
         loadDomains();
       }
     })();
