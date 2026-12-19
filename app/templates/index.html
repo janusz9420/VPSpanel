@@ -355,10 +355,10 @@
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
-            <div class="flex gap-2">
-              <button onclick="updatePanelGit()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj panel z GitHuba</button>
-              <button onclick="loadUpdates()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Sprawdź aktualizacje</button>
-              <button onclick="upgradePkg('all')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj wszystko</button>
+            <div class="flex gap-2 items-center">
+              <span id="panelUpdateStatus" class="px-2.5 py-1 rounded text-xs bg-zinc-800 text-zinc-400">Sprawdzanie...</span>
+              <button id="panelUpdateBtn" onclick="updatePanelGit()" class="hidden px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj panel z GitHuba</button>
+              <button id="upgradeAllBtn" onclick="upgradePkg('all')" class="hidden px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj wszystko</button>
             </div>
           </div>
           <table class="w-full text-left text-sm">
@@ -863,13 +863,36 @@
       try {
         const res = await fetch('/api/server/updates');
         const data = await res.json();
-        tbody.innerHTML = Object.entries(data.versions || {}).map(([k, v]) => `
-          <tr class="hover:bg-zinc-900/50">
-            <td class="px-6 py-3 font-medium text-white">${k}</td>
-            <td class="px-6 py-3 text-xs text-zinc-400">${v}</td>
-            <td class="px-6 py-3 text-right"><button onclick="upgradePkg('${k}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj</button></td>
-          </tr>
-        `).join('');
+        const pStatus = document.getElementById('panelUpdateStatus');
+        const pBtn = document.getElementById('panelUpdateBtn');
+        if (data.panel_updates > 0) {
+          pStatus.textContent = `Nowa wersja panelu (${data.panel_updates})`;
+          pStatus.className = 'px-2.5 py-1 rounded text-xs bg-amber-500/15 text-amber-400';
+          pBtn.classList.remove('hidden');
+        } else {
+          pStatus.textContent = 'Panel aktualny';
+          pStatus.className = 'px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400';
+          pBtn.classList.add('hidden');
+        }
+
+        let anyUpdate = false;
+        tbody.innerHTML = Object.entries(data.components || {}).map(([k, info]) => {
+          let actionHtml = '<span class="px-2 py-0.5 rounded text-xs bg-zinc-800 text-zinc-400">Brak</span>';
+          if (info.installed && info.has_update) {
+            anyUpdate = true;
+            actionHtml = `<button onclick="upgradePkg('${info.pkg}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj (${info.latest})</button>`;
+          } else if (info.installed) {
+            actionHtml = '<span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Aktualna</span>';
+          }
+          return `
+            <tr class="hover:bg-zinc-900/50">
+              <td class="px-6 py-3 font-medium text-white">${k}</td>
+              <td class="px-6 py-3 text-xs text-zinc-400">${info.version}</td>
+              <td class="px-6 py-3 text-right">${actionHtml}</td>
+            </tr>
+          `;
+        }).join('');
+        document.getElementById('upgradeAllBtn').classList.toggle('hidden', !anyUpdate);
       } catch (_) {}
     }
 

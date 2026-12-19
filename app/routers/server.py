@@ -162,26 +162,47 @@ def get_stats():
 @router.get("/updates")
 def check_updates():
     tools = {
-        "nginx": ["nginx", "-v"],
-        "php": ["php", "-v"],
-        "nodejs": ["node", "-v"],
-        "mysql": ["mysql", "--version"],
-        "postgresql": ["psql", "--version"],
-        "redis": ["redis-server", "--version"],
-        "docker": ["docker", "--version"],
+        "nginx": {"cmd": ["nginx", "-v"], "pkg": "nginx"},
+        "php": {"cmd": ["php", "-v"], "pkg": "php"},
+        "nodejs": {"cmd": ["node", "-v"], "pkg": "nodejs"},
+        "mysql": {"cmd": ["mysql", "--version"], "pkg": "mysql-server"},
+        "postgresql": {"cmd": ["psql", "--version"], "pkg": "postgresql"},
+        "redis": {"cmd": ["redis-server", "--version"], "pkg": "redis-server"},
+        "docker": {"cmd": ["docker", "--version"], "pkg": "docker.io"},
     }
-    versions = {}
-    for name, cmd in tools.items():
-        res = run_cmd(cmd)
-        out = (res.stdout or res.stderr).splitlines()[0] if (res.stdout or res.stderr) else "Nie zainstalowano"
-        versions[name] = out if res.returncode != 127 else "Nie zainstalowano"
 
+    run_cmd(["apt-get", "update", "-qq"], timeout=60)
     up_res = run_cmd(["apt", "list", "--upgradable"])
-    upgradable = [
-        line for line in (up_res.stdout or "").splitlines()
-        if "/" in line and "Listing..." not in line
-    ]
-    return {"versions": versions, "upgradable": upgradable[:30]}
+    upgradable_map = {}
+    for line in (up_res.stdout or "").splitlines():
+        if "/" in line and "Listing..." not in line:
+            pkg_name = line.split("/", 1)[0].strip()
+            parts = line.split()
+            new_ver = parts[1] if len(parts) > 1 else "nowa wersja"
+            upgradable_map[pkg_name] = new_ver
+
+    panel_commits = 0
+    if Path("/opt/vps-panel/.git").exists():
+        run_cmd(["git", "-C", "/opt/vps-panel", "fetch", "origin"], timeout=30)
+        cnt_res = run_cmd(["git", "-C", "/opt/vps-panel", "rev-list", "HEAD..origin/main", "--count"])
+        if cnt_res.ok and cnt_res.stdout.isdigit():
+            panel_commits = int(cnt_res.stdout)
+
+    components = {}
+    for name, meta in tools.items():
+        res = run_cmd(meta["cmd"])
+        out = (res.stdout or res.stderr).splitlines()[0] if (res.stdout or res.stderr) else "Nie zainstalowano"
+        installed = res.returncode != 127
+        latest = upgradable_map.get(meta["pkg"])
+        components[name] = {
+            "version": out if installed else "Nie zainstalowano",
+            "installed": installed,
+            "has_update": bool(installed and latest),
+            "latest": latest or "",
+            "pkg": meta["pkg"],
+        }
+
+    return {"components": components, "panel_updates": panel_commits}
 
 
 class UpgradeRequest(BaseModel):
