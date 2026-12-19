@@ -253,10 +253,16 @@ def run_upgrade(payload: UpgradeRequest):
 
 @router.post("/panel-update")
 def update_panel_from_git():
-    res = run_cmd([
-        "bash", "-c",
-        "git -C /opt/vps-panel fetch origin && git -C /opt/vps-panel reset --hard origin/main && /opt/vps-panel/.venv/bin/pip install -r /opt/vps-panel/requirements.txt && systemctl restart vps-panel"
-    ], timeout=300)
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    steps = [
+        ("pobieranie z GitHuba", ["git", "-C", "/opt/vps-panel", "fetch", "-q", "origin"]),
+        ("podmiana plików", ["git", "-C", "/opt/vps-panel", "reset", "-q", "--hard", "origin/main"]),
+        ("instalacja zależności", ["/opt/vps-panel/.venv/bin/pip", "install", "-q", "-r", "/opt/vps-panel/requirements.txt"]),
+    ]
+    for label, cmd in steps:
+        res = run_cmd(cmd, timeout=300)
+        if not res.ok:
+            raise HTTPException(status_code=500, detail=f"Błąd ({label}): {res.stderr or res.stdout}")
+    # Restart in the background: a blocking restart would kill this very
+    # request half-way and report a bogus error to the browser.
+    run_cmd(["systemctl", "restart", "--no-block", "vps-panel"])
     return {"status": "panel_updated"}

@@ -1094,7 +1094,8 @@
       try {
         showAlert('Pobieranie aktualizacji panelu z GitHuba...');
         await api('/api/server/panel-update', {});
-        showAlert('Panel zaktualizowany i zrestartowany! Odśwież stronę.');
+        showAlert('Panel zaktualizowany — trwa restart, strona odświeży się za kilka sekund...');
+        setTimeout(() => location.reload(), 6000);
       } catch (err) { showAlert(err.message, true); }
     }
 
