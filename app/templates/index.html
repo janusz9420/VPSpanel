@@ -1087,7 +1087,8 @@
             <div class="flex flex-wrap justify-between items-start gap-2">
               <div><div class="text-sm font-semibold text-white">${escapeHtml(rec.app_name)} <span class="ml-1 px-2 py-0.5 rounded text-[11px] bg-emerald-500/15 text-emerald-400">zainstalowano ${escapeHtml(rec.installed_at)}</span></div>
               <p class="text-xs text-zinc-400 mt-1">${escapeHtml(rec.wizard)}</p></div>
-              <a href="http://${escapeHtml(domain)}/" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Otwórz stronę ↗</a>
+              <div class="flex gap-2"><a href="http://${escapeHtml(domain)}/" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Otwórz stronę ↗</a>
+              <button onclick="removeSiteApp(${jsArg(domain)}, ${jsArg(rec.app_name)})" class="px-3.5 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-400">Usuń aplikację</button></div>
             </div>
             ${db.name ? `<div class="mt-4 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
               ${[['Serwer bazy', db.host], ['Nazwa bazy', db.name], ['Użytkownik bazy', db.user]].map(([k, v]) => `<div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">${k}</span><span class="font-mono text-xs text-white">${escapeHtml(v)}</span></div>`).join('')}
@@ -1780,7 +1781,15 @@
         }
         const installedNames = new Set(d.components.filter(c => c.installed).map(c => c.name));
         if (!siteApps) { const ra = await fetch('/api/sites/apps'); siteApps = (await readJson(ra)).apps || []; }
-        const sitesHtml = `<div><p class="text-xs text-zinc-500 mb-3">Instalowane na wybranej domenie — razem z bazą danych.</p>
+        let onSites = [];
+        try { const ri = await fetch('/api/sites/installed'); if (ri.ok) onSites = (await readJson(ri)).apps || []; } catch (_) {}
+        const onSitesHtml = onSites.length ? `<div class="mb-6"><h3 class="text-sm font-medium text-zinc-300 mb-2">Zainstalowane na stronach</h3>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl divide-y divide-zinc-800">${onSites.map(a => `<div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div class="text-sm"><span class="font-medium text-white">${escapeHtml(a.app_name)}</span> <span class="text-zinc-400">na</span> <span class="font-mono text-zinc-200" translate="no">${escapeHtml(a.domain)}</span>
+            <span class="ml-2 text-[11px] text-zinc-500">${escapeHtml(a.installed_at)}</span></div>
+            <div class="flex gap-2"><button onclick="openDomain(${jsArg(a.domain)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Zarządzaj</button>
+            <button onclick="removeSiteApp(${jsArg(a.domain)}, ${jsArg(a.app_name)})" class="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-xs font-medium text-red-400">Usuń</button></div></div>`).join('')}</div></div>` : '';
+        const sitesHtml = onSitesHtml + `<div><p class="text-xs text-zinc-500 mb-3">Instalowane na wybranej domenie — razem z bazą danych.</p>
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${siteApps.map(a => `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
             <div><div class="flex items-center gap-2"><span class="font-semibold text-white">${escapeHtml(a.name)}</span><span class="px-1.5 py-0.5 rounded text-[10px] ${APP_ICON_BG[a.kind] || ''}">${escapeHtml(a.kind)}</span></div><p class="text-xs text-zinc-400 mt-1">${escapeHtml(a.desc)}</p></div>
             <div class="mt-4"><button onclick="pickDomainForApp(${jsArg(a.id)}, ${jsArg(a.name)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj na domenie…</button></div></div>`).join('')}</div></div>`;
@@ -1794,7 +1803,11 @@
             const blocked = !c.installed && c.conflicts.find(n => installedNames.has(n));
             const upd = c.updates || [];
             let action;
-            if (c.job === 'running') action = '<span class="px-2.5 py-1 rounded text-xs bg-sky-500/15 text-sky-400">Instalowanie…</span>';
+            const busyText = { remove: 'Usuwanie…', repair: 'Naprawianie…', upgrade: 'Aktualizowanie…' }[c.kind] || 'Instalowanie…';
+            const manage = c.installed && c.job !== 'running' ? `<div class="mt-2 flex gap-2">
+              <button onclick="repairComponent(${jsArg(c.id)}, ${jsArg(c.name)})" title="Dokończ przerwaną instalację, przywróć brakujące pliki i uruchom usługę ponownie" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Napraw</button>
+              ${c.removable ? `<button onclick="removeComponent(${jsArg(c.id)}, ${jsArg(c.name)}, ${jsArg(c.remove_warn)})" class="px-2.5 py-1 rounded bg-red-500/10 hover:bg-red-500/20 text-[11px] text-red-400">Usuń</button>` : ''}</div>` : '';
+            if (c.job === 'running') action = `<span class="px-2.5 py-1 rounded text-xs bg-sky-500/15 text-sky-400">${busyText}</span>`;
             else if (c.installed && upd.length) action = `<span class="px-2.5 py-1 rounded text-xs bg-amber-500/15 text-amber-400">Dostępna aktualizacja</span>
               <button onclick="upgradeComponent(${jsArg(c.id)}, ${jsArg(c.name)})" class="ml-2 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Aktualizuj</button>`;
             else if (c.installed) action = '<span class="px-2.5 py-1 rounded text-xs bg-emerald-500/15 text-emerald-400">Zainstalowane ✓</span>'
@@ -1808,7 +1821,7 @@
               <div class="mt-1 space-y-0.5 text-zinc-400" translate="no">${upd.map(p => `<div>${escapeHtml(p.name)}: ${escapeHtml(p.from || '—')} → ${escapeHtml(p.to)}${p.security ? ' <span class="text-amber-400">security</span>' : ''}</div>`).join('')}</div></details>` : '';
             return `<div class="bg-[#111113] border ${upd.length ? 'border-amber-500/40' : 'border-zinc-800'} rounded-xl p-5 flex flex-col justify-between">
               <div><div class="font-semibold text-white">${escapeHtml(c.name)}</div>${ver}<p class="text-xs text-zinc-400 mt-1">${escapeHtml(c.desc)}</p>${updList}${extra}</div>
-              <div class="mt-4">${action}</div></div>`;
+              <div class="mt-4">${action}${manage}</div></div>`;
           }).join('')}</div>`;
         document.getElementById('appStoreGroups').innerHTML = appStoreTab === 'sites' ? sitesHtml : groupHtml(appStoreTab);
         clearTimeout(appStorePoll);
@@ -1834,6 +1847,30 @@
       if (!confirm(`Zaktualizować ${name}? Usługa może się na chwilę zrestartować.`)) return;
       try { await api('/api/appstore/upgrade', { id }); showAlert(`Aktualizowanie: ${name}…`); loadAppStore(); }
       catch (err) { showAlert(err.message, true); }
+    }
+
+    async function removeComponent(id, name, warn) {
+      if (!confirm(`Usunąć ${name} z serwera?` + (warn ? `\n\n${warn}` : '') + `\n\nUstawienia i dane zostają na dysku — po ponownej instalacji wrócą.`)) return;
+      try { await api('/api/appstore/remove', { id }); showAlert(`Usuwanie: ${name}…`); loadAppStore(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function repairComponent(id, name) {
+      if (!confirm(`Naprawić ${name}? Panel przeinstaluje pakiety (Twoje ustawienia zostają) i uruchomi usługę ponownie.`)) return;
+      try { await api('/api/appstore/repair', { id }); showAlert(`Naprawianie: ${name}…`); loadAppStore(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function removeSiteApp(domain, name) {
+      if (!confirm(`Usunąć ${name} ze strony ${domain}?\n\nZostaną skasowane pliki strony, baza danych aplikacji i jej folder danych. Tego nie da się cofnąć.\nDomena, certyfikat SSL i konto FTP zostają.`)) return;
+      if (prompt(`Wpisz nazwę domeny (${domain}), żeby potwierdzić:`) !== domain) { showAlert('Anulowano — nazwa domeny się nie zgadza', true); return; }
+      try {
+        const d = await api(`/api/sites/${encodeURIComponent(domain)}/remove-app`, {});
+        const failed = (d.notes || []).filter(n => n.startsWith('Nie udało'));
+        showAlert(failed.length ? failed[0] : `Usunięto ${name} ze strony ${domain}`, failed.length > 0);
+        if (activeDomain === domain && !document.getElementById('view-domain-workspace').classList.contains('hidden')) loadSiteOverview();
+        if (!document.getElementById('view-appstore').classList.contains('hidden')) loadAppStore();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     async function installComponent(id) {

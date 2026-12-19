@@ -4,6 +4,7 @@ Each component knows how to detect itself (a dpkg package or a binary) and how
 to install itself. Long installs run in a background thread; the UI polls
 GET /api/appstore for the status.
 """
+import re
 import shutil
 import threading
 from pathlib import Path
@@ -121,6 +122,51 @@ UPDATE_PKGS = {
     "certbot": ["certbot", "python3-certbot*", "python3-acme"],
     "python": ["python3", "python3-venv", "python3-pip", "python3.*"],
 }
+
+
+# Packages "Usuń" takes off the server. Narrower than UPDATE_PKGS where that one would hit
+# shared libraries. Data and settings stay (apt-get remove, not purge), so installing again
+# brings the databases back.
+REMOVE_PKGS = {
+    "mysql": ["mysql-server*", "mysql-client*"],
+    "mariadb": ["mariadb-server*", "mariadb-client*", "galera-*"],
+    "postgresql": ["postgresql*"],
+    "mongodb": ["mongodb-org*", "mongodb-mongosh*", "mongodb-database-tools*"],
+    "redis": ["redis-server", "redis-tools"],
+    "memcached": ["memcached", "php*-memcached"],
+    "nodejs": ["nodejs"],
+    "php": ["php*"],
+    "composer": ["composer"],
+    "vsftpd": ["vsftpd"],
+    "docker": ["docker-ce*", "docker.io", "containerd.io", "docker-compose*", "docker-buildx-plugin"],
+    "fail2ban": ["fail2ban"],
+    "certbot": ["certbot", "python3-certbot*"],
+}
+# The panel itself needs these: it runs on Python and updates itself with git
+NOT_REMOVABLE = {
+    "python": "Panel sam działa na Pythonie — tego komponentu nie można usunąć.",
+    "git": "Panel aktualizuje się przez git — tego komponentu nie można usunąć.",
+}
+# What stops working after a removal, shown before the admin confirms
+REMOVE_WARN = {
+    "mysql": "Bazy MySQL stron przestaną działać (dane zostają na dysku w /var/lib/mysql).",
+    "mariadb": "Bazy MariaDB stron przestaną działać (dane zostają na dysku w /var/lib/mysql).",
+    "postgresql": "Bazy PostgreSQL przestaną działać (dane zostają na dysku).",
+    "mongodb": "Bazy MongoDB przestaną działać (dane zostają w /var/lib/mongodb).",
+    "php": "Wszystkie strony PHP (WordPress, sklepy, Adminer) przestaną działać.",
+    "nodejs": "Strony i aplikacje w Node.js przestaną działać.",
+    "docker": "Kontenery, w tym n8n, przestaną działać (ich dane zostają w /var/lib/docker).",
+    "vsftpd": "Konta FTP przestaną działać.",
+    "certbot": "Certyfikaty SSL przestaną się same odnawiać.",
+}
+
+
+def _installed_pkgs(patterns: list) -> list:
+    res = run_cmd(["dpkg-query", "-W", "-f=${Package} ${Status}\n"])
+    if not res.ok:
+        return []
+    return sorted({ln.split()[0] for ln in res.stdout.splitlines()
+                   if ln.endswith("install ok installed") and _matches(ln.split()[0], patterns)})
 
 
 def _pkg_patterns(cid: str) -> list:
@@ -281,9 +327,89 @@ def install(cid: str) -> list:
     return notes
 
 
-def _run(cid: str) -> None:
+def _remove_adminer() -> list:
+    for f in ("/etc/nginx/sites-enabled/vps-panel-adminer", "/etc/nginx/sites-available/vps-panel-adminer"):
+        Path(f).unlink(missing_ok=True)
+    if shutil.which("nginx"):
+        run_cmd(["systemctl", "reload", "nginx"])
+    shutil.rmtree(ADMINER_DIR, ignore_errors=True)
+    run_cmd(["ufw", "delete", "allow", f"{ADMINER_PORT}/tcp"])
+    return ["Usunięto Adminera"]
+
+
+def remove(cid: str) -> list:
+    c = COMPONENTS[cid]
+    if cid in NOT_REMOVABLE:
+        raise RuntimeError(NOT_REMOVABLE[cid])
+    if c.get("special") == "adminer":
+        return _remove_adminer()
+    patterns = REMOVE_PKGS.get(cid) or [c["pkg"]]
+    pkgs = _installed_pkgs(patterns)
+    if not pkgs:
+        raise RuntimeError(f"Nie znaleziono pakietów {c['name']} do usunięcia")
+    # Never take anything else with it: apt also removes whatever depends on these packages
+    sim = run_cmd(["apt-get", "-s", "remove", *pkgs], timeout=300)
+    if not sim.ok:
+        raise RuntimeError(cmd_error(sim, f"Usuwanie {c['name']}"))
+    gone = {m.group(1).split(":")[0] for m in re.finditer(r"^Remv (\S+)", sim.stdout, re.M)}
+    others = sorted(n for n in gone if not _matches(n, patterns))
+    if others:
+        raise RuntimeError(f"Przerwano: razem z {c['name']} apt usunąłby też {', '.join(others)}, "
+                           "bo te programy go potrzebują. Panel nic nie usunął.")
+    res = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", *pkgs], timeout=1200)
+    if not res.ok:
+        raise RuntimeError(cmd_error(res, f"Usuwanie {c['name']}"))
+    if cid == "mongodb":
+        Path("/etc/apt/sources.list.d/mongodb-org-8.0.list").unlink(missing_ok=True)
+    if cid == "vsftpd":
+        run_cmd(["ufw", "delete", "allow", "21/tcp"])
+        run_cmd(["ufw", "delete", "allow", "40000:40100/tcp"])
+    return [f"Usunięto: {', '.join(pkgs)}. Dane i ustawienia zostały na dysku."]
+
+
+def repair(cid: str) -> list:
+    """Finish interrupted package setups, reinstall the component's packages (restoring missing
+    files, keeping changed settings), redo the panel's own setup and restart the service."""
+    c = COMPONENTS[cid]
+    notes = []
+    if c.get("special") != "adminer" or _pkg_patterns(cid):
+        run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "dpkg", "--configure", "-a"], timeout=1200)
+        fix = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-f", "-y", "--no-remove"], timeout=1200)
+        if not fix.ok:
+            raise RuntimeError(cmd_error(fix, "apt-get install -f"))
+    pkgs = _installed_pkgs(REMOVE_PKGS.get(cid) or _pkg_patterns(cid)) if c.get("special") != "adminer" else []
+    if pkgs:
+        res = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "--reinstall", "-y", "--no-remove",
+                       "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                       "-o", "Dpkg::Options::=--force-confmiss", *pkgs], timeout=1800)
+        if not res.ok:
+            raise RuntimeError(cmd_error(res, f"Naprawa {c['name']}"))
+        notes.append(f"Przeinstalowano: {', '.join(pkgs)}")
+    elif c.get("special") != "adminer":
+        # installed outside apt (or half-installed): run the installer again
+        notes += install(cid)
+    special = c.get("special")
+    if special == "vsftpd":
+        notes += _setup_vsftpd()
+    elif special == "fail2ban":
+        notes += _setup_fail2ban()
+    elif special == "adminer":
+        notes += _setup_adminer()
+    svc = c.get("service")
+    if svc:
+        run_cmd(["systemctl", "enable", svc])
+        run_cmd(["systemctl", "restart", svc], timeout=180)
+        st = run_cmd(["systemctl", "is-active", svc])
+        if st.stdout.strip() != "active":
+            log = run_cmd(["journalctl", "-u", svc, "-n", "15", "--no-pager"])
+            raise RuntimeError(f"{c['name']}: usługa {svc} nie wystartowała po naprawie.\n{log.stdout[-1500:]}")
+        notes.append(f"Usługa {svc} działa")
+    return notes or [f"{c['name']}: nic do naprawy"]
+
+
+def _run(cid: str, action=None) -> None:
     try:
-        notes = install(cid)
+        notes = (action or install)(cid)
         state = {"state": "done", "error": "", "notes": notes}
     except Exception as e:  # noqa: BLE001 — shown to the admin in full
         state = {"state": "error", "error": str(e), "notes": []}
@@ -313,6 +439,8 @@ def catalog(request: Request):
             "updates": updates,
             "job": job.get("state", ""), "error": job.get("error", ""), "notes": job.get("notes", []),
             "conflicts": [COMPONENTS[o]["name"] for o in c.get("conflicts", [])],
+            "kind": job.get("kind", "install"),
+            "removable": cid not in NOT_REMOVABLE, "remove_warn": REMOVE_WARN.get(cid, ""),
         })
     return {"components": out}
 
@@ -347,7 +475,7 @@ def start_upgrade(payload: InstallIn, request: Request):
     with _lock:
         if _jobs.get(cid, {}).get("state") == "running":
             raise HTTPException(status_code=409, detail="Instalacja już trwa")
-        _jobs[cid] = {"state": "running"}
+        _jobs[cid] = {"state": "running", "kind": "upgrade"}
     threading.Thread(target=_run_upgrade, args=(cid, pkgs), name=f"upgrade-{cid}", daemon=True).start()
     return {"status": "started", "packages": pkgs}
 
@@ -373,3 +501,30 @@ def start_install(payload: InstallIn, request: Request):
         _jobs[cid] = {"state": "running"}
     threading.Thread(target=_run, args=(cid,), name=f"install-{cid}", daemon=True).start()
     return {"status": "started"}
+
+
+def _start_action(cid: str, kind: str, action) -> dict:
+    if cid not in COMPONENTS:
+        raise HTTPException(status_code=400, detail=f"Nieznany komponent: {cid}")
+    if not is_installed(cid):
+        raise HTTPException(status_code=409, detail=f"{COMPONENTS[cid]['name']} nie jest zainstalowany")
+    if kind == "remove" and cid in NOT_REMOVABLE:
+        raise HTTPException(status_code=409, detail=NOT_REMOVABLE[cid])
+    with _lock:
+        if any(j.get("state") == "running" for j in _jobs.values()):
+            raise HTTPException(status_code=409, detail="Trwa inna instalacja — poczekaj, aż się skończy")
+        _jobs[cid] = {"state": "running", "kind": kind}
+    threading.Thread(target=_run, args=(cid, action), name=f"{kind}-{cid}", daemon=True).start()
+    return {"status": "started"}
+
+
+@router.post("/remove")
+def start_remove(payload: InstallIn, request: Request):
+    require_admin(request)
+    return _start_action(payload.id, "remove", remove)
+
+
+@router.post("/repair")
+def start_repair(payload: InstallIn, request: Request):
+    require_admin(request)
+    return _start_action(payload.id, "repair", repair)

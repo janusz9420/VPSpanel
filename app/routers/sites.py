@@ -34,6 +34,15 @@ def list_apps():
     return {"apps": [{"id": k, **v} for k, v in siteapps.APPS.items()]}
 
 
+@router.get("/installed")
+def installed_apps(request: Request):
+    require_admin(request)
+    sites = siteapps.load_sites()
+    return {"apps": sorted(({"domain": d, "app": r["app"], "app_name": r.get("app_name", r["app"]),
+                             "installed_at": r.get("installed_at", ""), "owner": r.get("owner", "")}
+                            for d, r in sites.items() if r.get("app")), key=lambda a: a["domain"])}
+
+
 @router.get("/{domain}")
 def site_info(domain: str, request: Request):
     domain = _domain(request, domain)
@@ -98,6 +107,18 @@ def install_app(domain: str, payload: SiteAppInstall, request: Request):
     if not siteapps.start(app, domain, root, prefix, user.get("email", "")):
         raise HTTPException(status_code=409, detail="Na tej stronie trwa już instalacja")
     return {"status": "started", "app": app}
+
+
+@router.post("/{domain}/remove-app")
+def remove_app(domain: str, request: Request):
+    domain = _domain(request, domain)
+    if siteapps.job(domain).get("state") == "running":
+        raise HTTPException(status_code=409, detail="Na tej stronie trwa instalacja")
+    try:
+        notes = siteapps.remove_app(domain, domains.NGINX_AVAILABLE)
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return {"status": "removed", "notes": notes}
 
 
 @router.put("/{domain}/limits")

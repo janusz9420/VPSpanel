@@ -402,6 +402,78 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
     return record
 
 
+APP_FIELDS = ("app", "app_name", "installed_at", "db", "wizard", "notes", "app_admin",
+              "data_dir", "cron_file", "version", "compose_file", "port")
+SYSTEM_DIRS = {"/", "/var", "/var/www", "/home", "/opt", "/opt/stacks", "/srv", "/etc", "/usr", "/root", "/tmp"}
+NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,64}$")
+
+
+def _drop_db(db: dict) -> str:
+    name, user = db.get("name", ""), db.get("user", "")
+    if not NAME_RE.match(name) or (user and not NAME_RE.match(user)):
+        return f"Pominięto bazę {name}: nietypowa nazwa"
+    if db.get("engine") == "postgresql":
+        r = run_cmd(["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-c", f"DROP DATABASE IF EXISTS {name};"])
+        if r.ok and user:
+            r = run_cmd(["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-c", f"DROP USER IF EXISTS {user};"])
+    else:
+        sql = f"DROP DATABASE IF EXISTS `{name}`;" + (f" DROP USER IF EXISTS '{user}'@'localhost';" if user else "")
+        r = run_cmd(["mysql", "-e", sql])
+    return f"Usunięto bazę {name}" if r.ok else "Nie udało się usunąć bazy: " + cmd_error(r)[:300]
+
+
+def remove_app(domain: str, nginx_available: Path) -> List[str]:
+    """Take the app off a site: stop its container and cron job, delete its files, data
+    folder and database, and turn the site back into an empty PHP site. The domain,
+    its certificate, FTP account and limits stay."""
+    rec = load_sites().get(domain) or {}
+    if not rec.get("app"):
+        raise RuntimeError("Na tej stronie nie ma aplikacji z panelu")
+    notes: List[str] = []
+    root = Path(rec.get("root") or "")
+    if rec.get("compose_file") and Path(rec["compose_file"]).exists():
+        r = run_cmd(["docker", "compose", "-f", rec["compose_file"], "down", "--volumes"], timeout=300)
+        notes.append("Zatrzymano kontener" if r.ok else "Nie udało się zatrzymać kontenera: " + cmd_error(r)[:200])
+    if rec.get("cron_file"):
+        Path(rec["cron_file"]).unlink(missing_ok=True)
+    data = Path(rec["data_dir"]) if rec.get("data_dir") else None
+    # only the app's own folder: named after the domain, next to the site folder or in /opt/stacks
+    if data and data.is_absolute() and domain in data.name and str(data) not in SYSTEM_DIRS \
+            and (data.parent == root.parent or data.parent == Path("/opt/stacks")):
+        shutil.rmtree(data, ignore_errors=True)
+        notes.append(f"Usunięto folder danych {data}")
+    if root.is_absolute() and len(root.parts) >= 3 and str(root) not in SYSTEM_DIRS and root.is_dir():
+        for child in root.iterdir():
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                child.unlink(missing_ok=True)
+        notes.append(f"Wyczyszczono folder strony {root}")
+    if rec.get("db"):
+        notes.append(_drop_db(rec["db"]))
+    if root.is_absolute() and len(root.parts) >= 3:
+        # n8n, Nextcloud, Moodle... have their own nginx setup: back to a plain PHP site
+        from app.routers import domains
+        try:
+            domains.add_domain(domains.DomainCreate(domain=domain, runtime="php", root_path=str(root)))
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"Nie udało się odtworzyć konfiguracji nginx: {getattr(e, 'detail', e)}")
+    with _sites_lock:
+        sites = load_sites()
+        site = sites.get(domain, {})
+        for k in APP_FIELDS:
+            site.pop(k, None)
+        if site:
+            sites[domain] = site
+        else:
+            sites.pop(domain, None)
+        _write_private(SITES_FILE, json.dumps(sites, indent=2, ensure_ascii=False))
+    with _lock:
+        _jobs.pop(domain, None)
+    forget_usage(domain)
+    return notes
+
+
 def _run(app: str, domain: str, root: Path, prefix: str, admin_email: str = "") -> None:
     try:
         rec = install(app, domain, root, prefix, admin_email)
