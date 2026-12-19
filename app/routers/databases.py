@@ -73,7 +73,7 @@ def install_engine(payload: EngineInstall):
     if not update_res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(update_res, "apt-get update"))
 
-    install_res = run_cmd(["apt-get", "install", "-y", pkg], timeout=300)
+    install_res = run_cmd(["apt-get", "install", "-y", "--no-remove", pkg], timeout=300)
     if not install_res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(install_res, f"Instalacja {pkg}"))
 

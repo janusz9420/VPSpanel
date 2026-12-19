@@ -172,7 +172,7 @@ def _ensure_php() -> None:
             missing.append(pkg)
     if missing:
         run_cmd(["apt-get", "update"], timeout=300)
-        r = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", *missing], timeout=1200)
+        r = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-remove", *missing], timeout=1200)
         if not r.ok:
             raise RuntimeError(cmd_error(r, "Instalacja PHP i rozszerzeń"))
         for sock_srv in sorted(Path("/lib/systemd/system").glob("php*-fpm.service")):

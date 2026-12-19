@@ -24,7 +24,7 @@ ADMINER_PORT = 8081
 MONGO_SCRIPT = r"""
 set -e
 . /etc/os-release
-apt-get install -y gnupg curl
+apt-get install -y --no-remove gnupg curl
 curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor --yes -o /usr/share/keyrings/mongodb-server-8.0.gpg
 if [ "$ID" = "debian" ]; then
   echo "deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/debian $VERSION_CODENAME/mongodb-org/8.0 main" > /etc/apt/sources.list.d/mongodb-org-8.0.list
@@ -32,7 +32,7 @@ else
   echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $VERSION_CODENAME/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
 fi
 apt-get update
-apt-get install -y mongodb-org
+apt-get install -y --no-remove mongodb-org
 systemctl enable --now mongod
 """
 
@@ -40,11 +40,11 @@ OPENSEARCH_SCRIPT = r"""
 set -e
 mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
 if [ "$mem_kb" -lt 3500000 ]; then echo "OpenSearch potrzebuje co najmniej 4 GB RAM (serwer ma $((mem_kb/1024)) MB)." >&2; exit 1; fi
-apt-get install -y gnupg curl
+apt-get install -y --no-remove gnupg curl
 curl -fsSL https://artifacts.opensearch.org/publickeys/opensearch.pgp | gpg --dearmor --batch --yes -o /usr/share/keyrings/opensearch-keyring
 echo "deb [signed-by=/usr/share/keyrings/opensearch-keyring] https://artifacts.opensearch.org/releases/bundle/opensearch/2.x/apt stable main" > /etc/apt/sources.list.d/opensearch-2.x.list
 apt-get update
-OPENSEARCH_INITIAL_ADMIN_PASSWORD="Os-$(openssl rand -hex 16)-X9" DEBIAN_FRONTEND=noninteractive apt-get install -y opensearch
+OPENSEARCH_INITIAL_ADMIN_PASSWORD="Os-$(openssl rand -hex 16)-X9" DEBIAN_FRONTEND=noninteractive apt-get install -y --no-remove opensearch
 conf=/etc/opensearch/opensearch.yml
 for kv in "network.host: 127.0.0.1" "discovery.type: single-node" "plugins.security.disabled: true"; do
   key="${kv%%:*}"; sed -i "/^${key}:/d" "$conf"; echo "$kv" >> "$conf"
@@ -57,7 +57,7 @@ for i in $(seq 1 60); do curl -fs http://127.0.0.1:9200 >/dev/null && exit 0; sl
 echo "OpenSearch nie odpowiada na porcie 9200 po 3 minutach (sprawdź: journalctl -u opensearch)" >&2; exit 1
 """
 
-NODE_SCRIPT = "set -e; curl -fsSL https://deb.nodesource.com/setup_20.x | bash -; apt-get install -y nodejs; npm install -g pm2"
+NODE_SCRIPT = "set -e; curl -fsSL https://deb.nodesource.com/setup_20.x | bash -; apt-get install -y --no-remove nodejs; npm install -g pm2"
 
 # Docker from the official repository (works on Debian and every Ubuntu); "docker compose"
 # comes from the plugin package, the distro package or, as a last resort, the release binary
@@ -71,7 +71,7 @@ fi
 systemctl enable --now docker
 if ! docker compose version >/dev/null 2>&1; then
   apt-get update
-  apt-get install -y docker-compose-plugin || apt-get install -y docker-compose-v2 || {
+  apt-get install -y --no-remove docker-compose-plugin || apt-get install -y --no-remove docker-compose-v2 || {
     arch=$(uname -m)
     mkdir -p /usr/local/lib/docker/cli-plugins
     curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$arch" -o /usr/local/lib/docker/cli-plugins/docker-compose
@@ -105,6 +105,16 @@ COMPONENTS: Dict[str, dict] = {
     "certbot": {"name": "Certbot (Let's Encrypt)", "group": "server", "desc": "Darmowe certyfikaty SSL dla stron", "pkg": "certbot", "extra": ["python3-certbot-nginx"]},
 }
 
+# Other FTP servers: installing vsftpd would make apt remove them (and whatever depends on them,
+# e.g. CloudPanel depends on proftpd).
+OTHER_FTP_SERVERS = ["proftpd-core", "proftpd-basic", "pure-ftpd", "pure-ftpd-common"]
+
+
+def _dpkg_installed(pkg: str) -> bool:
+    res = run_cmd(["dpkg-query", "-W", "-f=${Status}", pkg])
+    return res.ok and "install ok installed" in res.stdout
+
+
 _jobs: Dict[str, dict] = {}
 _lock = threading.Lock()
 
@@ -125,7 +135,7 @@ def _apt(pkgs) -> None:
     res = run_cmd(["apt-get", "update"], timeout=300)
     if not res.ok:
         raise RuntimeError(cmd_error(res, "apt-get update"))
-    res = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", *pkgs], timeout=1200)
+    res = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-remove", *pkgs], timeout=1200)
     if not res.ok:
         raise RuntimeError(cmd_error(res, "apt-get install " + " ".join(pkgs)))
 
@@ -211,6 +221,12 @@ def install(cid: str) -> list:
         if is_installed(other):
             raise RuntimeError(f"Nie można zainstalować {c['name']}, bo zainstalowany jest {COMPONENTS[other]['name']}. "
                                "Te dwie bazy nie mogą działać na jednym serwerze.")
+    if cid == "vsftpd":
+        other = next((p for p in OTHER_FTP_SERVERS if _dpkg_installed(p)), None)
+        if other:
+            raise RuntimeError(f"Na serwerze działa już inny serwer FTP ({other}) — np. z CloudPanel albo innego panelu. "
+                               "vsftpd by go zastąpił i usunął razem z programami, które go potrzebują, więc panel go nie instaluje. "
+                               "Konta FTP zakładaj w tamtym programie.")
     notes = []
     if "script" in c:
         res = run_cmd(["bash", "-c", c["script"]], timeout=1200)

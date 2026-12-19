@@ -119,7 +119,7 @@ def auto_updates_state() -> dict:
 def set_auto_updates(enabled: bool, scope: str, reboot: bool, reboot_time: str) -> dict:
     distro = _os_release().get("ID", "")
     if enabled and not auto_updates_state()["installed"]:
-        r = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "unattended-upgrades"], timeout=600)
+        r = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-remove", "unattended-upgrades"], timeout=600)
         if not r.ok:
             raise RuntimeError(r.stderr.strip()[-500:] or "apt-get install unattended-upgrades")
     flag = "1" if enabled else "0"

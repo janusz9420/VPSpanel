@@ -78,7 +78,7 @@ def add_domain(payload: DomainCreate):
     run_cmd(["useradd", "-m", "-s", "/bin/bash", site_user])
 
     if payload.runtime == "php" and not Path("/run/php/php-fpm.sock").exists():
-        run_cmd(["apt-get", "install", "-y", "php-fpm", "php-mysql"], timeout=300)
+        run_cmd(["apt-get", "install", "-y", "--no-remove", "php-fpm", "php-mysql"], timeout=300)
 
     root = custom_root or f"/home/{site_user}/htdocs/{domain}"
     Path(root).mkdir(parents=True, exist_ok=True)
@@ -278,7 +278,7 @@ def create_ftp_account(payload: FTPCreate, request: Request):
 
 @router.post("/nodejs/install")
 def install_nodejs():
-    res = run_cmd(["bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y nodejs && npm install -g pm2"], timeout=300)
+    res = run_cmd(["bash", "-c", "curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && apt-get install -y --no-remove nodejs && npm install -g pm2"], timeout=300)
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "installed", "runtime": "nodejs 20 LTS + pm2"}

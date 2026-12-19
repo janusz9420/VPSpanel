@@ -246,7 +246,7 @@ def run_upgrade(payload: UpgradeRequest):
         pkg = payload.package.strip()
         if not APT_PKG_RE.match(pkg):
             raise HTTPException(status_code=400, detail=f"Niepoprawna nazwa pakietu: {pkg}")
-        res = run_cmd(["apt-get", "install", "--only-upgrade", "-y", pkg], timeout=300)
+        res = run_cmd(["apt-get", "install", "--only-upgrade", "-y", "--no-remove", pkg], timeout=300)
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "updated", "package": payload.package}

@@ -47,8 +47,30 @@ def validate_safe_name(name: str) -> str:
     return name
 
 
+def apt_would_remove(text: str) -> list:
+    """Packages apt wanted to remove, from its "will be REMOVED" list (English or Polish)."""
+    out, grab = [], False
+    for line in text.splitlines():
+        if re.search(r"will be REMOVED:|zostaną USUNIĘTE:", line):
+            grab = True
+            continue
+        if grab:
+            if line.startswith("  "):
+                out += line.split()
+            else:
+                break
+    return out
+
+
 def cmd_error(res: "CommandResult", label: str = "") -> str:
     """Full, readable error text for a failed command (stderr + stdout + exit code)."""
+    both = f"{res.stderr}\n{res.stdout}"
+    if any(m in both for m in ("remove is disabled", "need to be removed", "usuwanie jest wyłączone", "muszą zostać usunięte")):
+        pkgs = apt_would_remove(both)
+        what = ", ".join(pkgs) if pkgs else "innych pakietów"
+        head = f"{label}: " if label else ""
+        return (f"{head}Przerwano: instalacja wymagałaby usunięcia {what}. Panel nigdy nie usuwa pakietów przy instalacji — "
+                f"to zwykle znaczy, że na serwerze jest inny program, który z tym koliduje (np. inny panel albo inny serwer FTP).")
     parts = [p for p in (res.stderr, res.stdout) if p]
     body = "\n".join(parts) or "brak komunikatu"
     if len(body) > 4000:
