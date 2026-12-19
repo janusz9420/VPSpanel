@@ -620,6 +620,14 @@
               <button id="upgradeAllBtn" onclick="upgradePkg('all')" class="hidden px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj wszystko</button>
             </div>
           </div>
+          <div class="px-6 py-3 border-b border-zinc-800 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+            <label class="flex items-center gap-2 text-zinc-200"><input id="auEnabled" type="checkbox" onchange="saveAutoUpdate()" /> Aktualizuj panel automatycznie z GitHuba</label>
+            <label class="flex items-center gap-2 text-zinc-400">codziennie o
+              <select id="auHour" onchange="saveAutoUpdate()" class="px-2 py-1 rounded bg-[#09090b] border border-zinc-700 text-white"></select></label>
+            <button onclick="runAutoUpdateNow()" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-white">Sprawdź i zaktualizuj teraz</button>
+            <span id="auStatus" class="text-zinc-500"></span>
+            <div class="w-full text-[11px] text-zinc-500">Jeśli nowa wersja się nie uruchomi, panel sam wraca do poprzedniej.</div>
+          </div>
           <table class="w-full text-left text-sm">
             <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3">Komponent</th><th class="px-6 py-3">Zainstalowana wersja</th><th class="px-6 py-3 text-right">Akcja</th></tr></thead>
             <tbody id="updatesTableBody" class="divide-y divide-zinc-800"></tbody>
@@ -984,7 +992,7 @@
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
-      if (view === 'settings') { loadUpdates(); loadMailSettings(); loadBaseDomain(); }
+      if (view === 'settings') { loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
@@ -2641,6 +2649,66 @@
         await api('/api/server/updates/upgrade', { package: pkg });
         showAlert(`Zaktualizowano: ${pkg}!`);
         loadUpdates();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    const AU_REASONS = {
+      no_dir: 'brak folderu panelu', fetch: 'nie udało się pobrać z GitHuba', reset: 'nie udało się podmienić plików',
+      pip: 'nie udało się zainstalować zależności', no_start: 'nowa wersja się nie uruchomiła',
+      no_start_after_rollback: 'panel nie wstał także po powrocie do poprzedniej wersji',
+    };
+    function autoUpdateText(st) {
+      if (!st || !st.result) return 'Jeszcze nie sprawdzano.';
+      const v = c => (c || '').slice(0, 7);
+      const why = AU_REASONS[st.message] || st.message || '';
+      const t = {
+        up_to_date: `${st.time}: brak nowej wersji`,
+        running: `${st.time}: aktualizacja w toku (${v(st.old)} → ${v(st.new)})`,
+        updated: `${st.time}: zaktualizowano ${v(st.old)} → ${v(st.new)}`,
+        rolled_back: `${st.time}: przywrócono poprzednią wersję — ${why}`,
+        error: `${st.time}: błąd — ${why}`,
+      }[st.result];
+      return t || `${st.time}: ${st.result}`;
+    }
+
+    async function loadAutoUpdate() {
+      const sel = document.getElementById('auHour');
+      if (!sel.options.length) sel.innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('');
+      try {
+        const d = await readJson(await fetch('/api/server/autoupdate'));
+        document.getElementById('auEnabled').checked = !!d.settings.enabled;
+        sel.value = String(d.settings.hour);
+        const st = document.getElementById('auStatus');
+        st.textContent = d.available ? autoUpdateText(d.status) : 'Panel nie jest zainstalowany z gita — automatyczna aktualizacja nie zadziała.';
+        st.className = (d.status && ['error', 'rolled_back'].includes(d.status.result)) ? 'text-amber-400' : 'text-zinc-500';
+      } catch (err) { document.getElementById('auStatus').textContent = err.message; }
+    }
+
+    async function saveAutoUpdate() {
+      const enabled = document.getElementById('auEnabled').checked;
+      const hour = Number(document.getElementById('auHour').value);
+      try {
+        await api('/api/server/autoupdate', { enabled, hour });
+        showAlert(enabled ? `Automatyczna aktualizacja włączona — codziennie o ${String(hour).padStart(2, '0')}:00.` : 'Automatyczna aktualizacja wyłączona.');
+      } catch (err) { showAlert(err.message, true); loadAutoUpdate(); }
+    }
+
+    async function runAutoUpdateNow() {
+      try {
+        const before = (await readJson(await fetch('/api/server/autoupdate'))).status || {};
+        await api('/api/server/autoupdate/run', {});
+        showAlert('Sprawdzanie aktualizacji… Jeśli jest nowa wersja, panel się zrestartuje i strona odświeży się sama.');
+        for (let i = 0; i < 60; i++) {  // up to ~3 minutes; the panel is down for a moment while it restarts
+          await new Promise(res => setTimeout(res, 3000));
+          let st;
+          try { st = (await readJson(await fetch('/api/server/autoupdate'))).status || {}; } catch (_) { continue; }
+          if (st.result === 'running' || (st.time === before.time && st.result === before.result)) continue;
+          if (st.result === 'updated') { location.reload(); return; }
+          loadAutoUpdate();
+          showAlert(autoUpdateText(st), st.result === 'error' || st.result === 'rolled_back');
+          return;
+        }
+        loadAutoUpdate();
       } catch (err) { showAlert(err.message, true); }
     }
 

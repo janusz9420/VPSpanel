@@ -90,7 +90,9 @@ Zakładka **Firewall** pokazuje reguły UFW i otwarte porty jako tabele z akcjam
 Zakładka **Kopie zapasowe**: harmonogramy (co godzinę / codziennie / co tydzień / co miesiąc) z wybranymi folderami i opcjonalnie wszystkimi bazami MySQL/MariaDB i PostgreSQL. Panel trzyma tylko N ostatnich kopii, pozwala uruchomić kopię od ręki, pobrać i usunąć archiwum. Archiwa: `/var/backups/linux-panel/`. Harmonogram działa, gdy działa usługa panelu.
 
 ## Aktualizacja panelu
-W **Ustawieniach** kliknij **Aktualizuj panel z GitHuba** — panel pobierze najnowszy kod, doinstaluje zależności i zrestartuje usługę `vps-panel`. Można też z terminala:
+Panel aktualizuje się sam co noc (domyślnie o 4:00): sprawdza GitHuba i jeśli jest nowa wersja, instaluje ją i się restartuje. Jeśli nowa wersja się nie uruchomi, wraca do poprzedniej i nie próbuje tej wersji ponownie, dopóki nie pojawi się nowsza. Wyłączysz to albo zmienisz godzinę w **Ustawienia → Wersje oprogramowania i aktualizacje**; **Sprawdź i zaktualizuj teraz** robi to od razu.
+
+Ręcznie: w **Ustawieniach** kliknij **Aktualizuj panel z GitHuba** — panel pobierze najnowszy kod, doinstaluje zależności i zrestartuje usługę `vps-panel`. Można też z terminala:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash

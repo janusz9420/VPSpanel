@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from app import autoupdate
 from app.system import cmd_error, run_cmd, validate_safe_name
 
 router = APIRouter(prefix="/api/server", tags=["server"])
@@ -249,6 +250,31 @@ def run_upgrade(payload: UpgradeRequest):
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res))
     return {"status": "updated", "package": payload.package}
+
+
+class AutoUpdateSettings(BaseModel):
+    enabled: bool
+    hour: int
+
+
+@router.get("/autoupdate")
+def get_autoupdate():
+    return {"settings": autoupdate.load_settings(), "status": autoupdate.load_status(), "available": autoupdate.available()}
+
+
+@router.post("/autoupdate")
+def set_autoupdate(payload: AutoUpdateSettings):
+    if not 0 <= payload.hour <= 23:
+        raise HTTPException(status_code=400, detail="Godzina: 0-23")
+    return {"settings": autoupdate.save_settings(payload.enabled, payload.hour)}
+
+
+@router.post("/autoupdate/run")
+def run_autoupdate_now():
+    r = autoupdate.run_now()
+    if not r["ok"]:
+        raise HTTPException(status_code=500, detail=f"Nie udało się uruchomić aktualizacji: {r['message']}")
+    return {"status": "started"}
 
 
 @router.post("/panel-update")

@@ -90,7 +90,9 @@ The **Firewall** tab shows UFW rules and open ports as tables with actions: add 
 The **Kopie zapasowe** tab: schedules (hourly / daily / weekly / monthly) with chosen folders and optionally all MySQL/MariaDB and PostgreSQL databases. The panel keeps only the last N backups and lets you run a backup now, download and delete archives. Archives: `/var/backups/linux-panel/`. Schedules run while the panel service is running.
 
 ## Updating the panel
-In **Ustawienia** click **Aktualizuj panel z GitHuba** — the panel pulls the newest code, installs dependencies and restarts the `vps-panel` service. Or from a terminal:
+The panel updates itself every night (by default at 4:00): it checks GitHub and, if there is a new version, installs it and restarts. If the new version does not start, it goes back to the previous one and does not try that version again until a newer one is published. Turn it off or change the hour in **Settings → Software versions and updates**; **Check and update now** runs it at once.
+
+To update by hand, in **Settings** click **Update panel from GitHub** — the panel pulls the newest code, installs dependencies and restarts the `vps-panel` service. Or from a terminal:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash

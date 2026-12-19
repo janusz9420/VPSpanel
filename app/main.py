@@ -7,6 +7,7 @@ from app.auth import SessionAuthMiddleware
 from app import backups as backups_core
 from app import quotas
 from app import monitoring as monitoring_core
+from app import autoupdate
 from app.cli import ensure_wrapper
 from app.routers import appstore, backups, containers, databases, dns, domains, email, files, firewall, mail, monitoring, provision, server, sites, users
 
@@ -39,6 +40,7 @@ def _start_background_jobs():
     monitoring_core.start_alert_checker()
     backups_core.start_scheduler()
     quotas.start_checker()
+    autoupdate.start_scheduler()
 
 
 STATIC_DIR = Path(__file__).parent / "static"
