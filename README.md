@@ -1,83 +1,99 @@
-# VPS Panel — zarządzanie serwerem
+# VPS Panel — server management
 
-Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
+🇬🇧 **English** | 🇵🇱 [Polski](README.pl.md)
 
-## Funkcje
-- **Strony i Domeny**: izolowane konta hostingowe per domena, Full Autopilot (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) oraz automatyczny **SSL (Let's Encrypt)**.
-- **Bazy danych**: instalacja i zarządzanie **MySQL, MariaDB, PostgreSQL, Supabase (Self-Hosted), Redis, MongoDB**.
-- **Strefy DNS, Poczta i FTP**: rekordy DNS w **Bind9**, skrzynki w **Postfix** oraz konta **FTP** przypisane do konkretnej domeny.
-- **Instalator aplikacji**: jednym kliknięciem MySQL/MariaDB (pilnuje, by nie instalować obu), PostgreSQL, MongoDB 8, Redis, Memcached, Adminer (port 8081), Node.js 20 + PM2, PHP z rozszerzeniami, Composer, Python, Git, serwer FTP (vsftpd), Fail2ban, Certbot.
-- **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron** i **UFW**.
-- **Usługi**: osobna zakładka do uruchamiania, zatrzymywania, restartu i autostartu usług `systemd` (nginx, bazy danych, postfix, bind9, docker, ssh, cron, ufw) z ich rzeczywistym statusem.
+A lightweight management panel for Linux servers (Ubuntu / Debian), built on **FastAPI**. One panel per server: client websites, databases, mail, FTP, backups, firewall and monitoring in one place. The panel's interface is in Polish.
 
-## Szybka autoinstalacja (1 linia, z dowolnego miejsca)
-Uruchom na swoim serwerze Ubuntu / Debian jako `root` (lub z `sudo`):
+## Features
+- **Websites and domains**: a separate hosting account for every domain, automatic setup (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) and free **SSL (Let's Encrypt)**.
+- **Quick site for a client**: domain, panel account, database, FTP and an app in one step; the login details go to the client by e-mail only.
+- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Magento, Joomla, Moodle, Nextcloud, MediaWiki, Matomo.
+- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, OpenSearch, Adminer, Node.js + PM2, PHP, Composer, Python, Git, FTP server, Fail2ban, Certbot.
+- **Databases, DNS, mail, FTP**: MySQL/MariaDB/PostgreSQL databases, DNS zones in **Bind9**, mailboxes in **Postfix**, **FTP** accounts locked to the site's folder.
+- **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
+- **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
+- **Server overview**: CPU, RAM, disk, plus counts of sites, users, databases, mailboxes, FTP accounts, apps and backup schedules.
+
+## Quick install (one line)
+Run on an Ubuntu / Debian server as `root` (or with `sudo`):
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash
 ```
 
-Po zakończeniu skrypt automatycznie pobierze repozytorium do `/opt/vps-panel`, wygeneruje certyfikat SSL, uruchomi usługę `vps-panel` w `systemd` i wyświetli adres `https://<IP-TWOJEGO-SERWERA>:8080`.
+The script clones the repository to `/opt/vps-panel`, creates an SSL certificate, starts the `vps-panel` `systemd` service and prints the address `https://<SERVER-IP>:8080`.
 
-## Logowanie i konta użytkowników
-Panel wymaga zalogowania (strona `/login`). Podczas instalacji instalator **pyta o hasło administratora** (login `admin`). Hasło nie jest wyświetlane ani zapisywane jawnym tekstem — w `/etc/vps-panel/users.json` trafia tylko jego hash (PBKDF2).
+## Login and user accounts
+The panel requires a login (`/login`). The installer **asks for the administrator password** (login `admin`). The password is never shown or stored in plain text — only its hash (PBKDF2) goes to `/etc/vps-panel/users.json`.
 
-Ustawienie lub reset hasła z konsoli serwera (np. gdy zapomnisz hasła):
+Set or reset a password from the server console:
 
 ```bash
 sudo vps-panel-passwd admin
 ```
 
-W zakładce **Użytkownicy** administrator może:
-- dodawać konta **administratorów** (pełny dostęp) i **użytkowników** z przypisanymi domenami oraz adresem e-mail,
-- widzieć, kto ma jaki dostęp, kiedy i skąd ostatnio się logował,
-- przeglądać **historię logowań** (udane i nieudane próby, IP, przeglądarka).
+In **Użytkownicy** (Users) an administrator can:
+- add **administrator** accounts (full access) and **user** accounts with assigned domains and an e-mail address,
+- see who has which access and when and from where they last logged in,
+- browse the **login history** (successful and failed attempts, IP, browser).
 
-Użytkownik widzi tylko swoje domeny i może nimi zarządzać: SSL, DNS, poczta, FTP, instalacja aplikacji. Może też tworzyć bazy danych i konta FTP, których nazwa zaczyna się od `jegologin_`.
+A user sees only their own domains: SSL, DNS, mail, FTP, disk usage, app installation. They can create databases and FTP accounts whose names start with `theirlogin_`.
 
-Hasło nadane przez administratora (nowe konto, reset) trzeba **zmienić przy pierwszym logowaniu**. Po 10 nieudanych próbach logowania adres IP jest blokowany na 5 minut.
+A password set by an administrator must be **changed at first login**. After 10 failed login attempts the IP address is blocked for 5 minutes.
 
-## Logi, statystyki i powiadomienia o atakach
-Zakładka **Logi i Monitoring**:
-- **Statystyki** (1 h / 24 h / 7 dni / 30 dni): ruch na stronach, kody HTTP, najaktywniejsze IP, błędy 404, próby skanowania (wp-login, .env, phpmyadmin…), ataki na SSH, blokady firewalla, nieudane logowania do panelu.
-- **Przeglądarka logów**: nginx, PHP-FPM, Certbot, SSH/sudo, UFW, Fail2ban, logowania do panelu, syslog, jądro, usługa panelu, MySQL, PostgreSQL, poczta, Docker — z wyszukiwaniem, filtrem błędów i podglądem na żywo.
-- **Powiadomienia o atakach**: e-mail po przekroczeniu progów (np. 5 nieudanych logowań do panelu w 15 min). Działa przez lokalnego Postfixa albo dowolny serwer SMTP (np. Gmail z hasłem aplikacji). Przycisk „Wyślij testowy e-mail” sprawdza konfigurację.
+## Quick site for a client
+**Strony i Domeny → ⚡ Szybka strona dla klienta**: enter the domain and the client's e-mail, pick an app and a database (MySQL/MariaDB, PostgreSQL or none), and set file and database space with sliders. The panel creates the domain with SSL, a client panel account (password change forced), the database and an FTP account, and installs the app. Login details are sent **only to the client by e-mail** — the administrator never sees the generated passwords. If sending fails it can be retried (the details stay in the panel's memory until it restarts).
 
-> Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
+**Limits are soft**: every 10 minutes the panel measures usage. At 90% it sends a warning (to the client and the alert addresses); over the file limit it blocks FTP uploads, and unblocks them once space is freed. Going over the database limit only sends a warning. Change limits in the domain: **Przegląd i aplikacje → Zmień limity**.
 
-## Szybka strona dla klienta
-**Strony i Domeny → ⚡ Szybka strona dla klienta**: podajesz domenę i e-mail klienta, wybierasz aplikację (WordPress, sklep, czyste PHP, pusta strona) i bazę (MySQL/MariaDB, PostgreSQL, brak), suwakami ustawiasz miejsce na pliki i na bazę. Panel tworzy domenę z SSL, konto klienta w panelu (z wymuszoną zmianą hasła), bazę, konto FTP i instaluje aplikację, a dane dostępowe wysyła **tylko e-mailem do klienta** — administrator nie widzi wygenerowanych haseł. Jeśli wysyłka się nie uda, można ją ponowić (dane czekają w pamięci panelu do jego restartu).
+### Client without a domain
+In **Ustawienia → Domena serwera** (Settings → Server domain) enter a domain or subdomain you own (e.g. `clients.mycompany.com`) and add one **A** record to its DNS: `*.clients.mycompany.com` → server IP. The "Sprawdź DNS" button confirms the record works. The wizard then offers "Bez domeny" (no domain) and suggests an address like `anna-nowak.clients.mycompany.com`. Each such address gets its own SSL certificate.
 
-**Limity są miękkie**: panel co 10 minut mierzy zajętość. Przy 90% wysyła ostrzeżenie (do klienta i na adresy alarmów), po przekroczeniu limitu plików blokuje wgrywanie przez FTP, a po zwolnieniu miejsca odblokowuje. Przekroczenie limitu bazy daje tylko ostrzeżenie. Limity zmienisz w domenie: **Przegląd i aplikacje → Zmień limity**.
+### Outgoing e-mail
+**Ustawienia → Wysyłka e-maili**: one SMTP server for the whole panel (client details, limits, alerts) and a message template editor with preview and test sending.
 
-**Ustawienia → Wysyłka e-maili**: jeden serwer SMTP dla całego panelu (dane klientów, limity, alarmy) i edytor szablonów wiadomości z podglądem oraz wysyłką przykładu.
+## Website apps
+In a domain, the **Przegląd i aplikacje** tab shows used space (files, databases, mail) and installs an app with one click. The site folder must be empty. The panel installs PHP with extensions and MariaDB if missing, creates a database with a random password, downloads the newest release and sets `www-data` as the file owner. Database and admin details are shown on the app card (password behind "Pokaż"; for client sites only the client knows the passwords).
 
+| App | For | Notes |
+|---|---|---|
+| WordPress, WooCommerce | website / blog / shop | Polish edition, `wp-config.php` written automatically |
+| PrestaShop, OpenCart | shop | finishes with a setup wizard in the browser |
+| Magento | large shop | at least 4 GB RAM; the panel adds OpenSearch and Composer, installs in Polish with PLN; code from Mage-OS (Magento Open Source without Adobe keys) |
+| Joomla | website / CMS | setup wizard in the browser |
+| Moodle | online courses | admin account ready; course files in `moodledata-<domain>` outside the web root |
+| Nextcloud | file cloud | admin account ready; files in `nextcloud-data-<domain>` outside the web root |
+| MediaWiki | knowledge base | Polish, admin account ready |
+| Matomo | visitor statistics | setup wizard in the browser, then a tracking code for your sites |
 
-### Klient bez własnej domeny
+Data folders (Moodle, Nextcloud) count towards the site's disk limit.
 
-W **Ustawieniach → Domena serwera** wpisz domenę lub subdomenę, którą masz (np. `klienci.mojafirma.pl`), a w jej DNS dodaj jeden rekord **A**: `*.klienci.mojafirma.pl` → IP serwera. Przycisk „Sprawdź DNS” potwierdzi, że rekord działa. Od tej chwili w kreatorze można wybrać „Bez domeny — adres na naszym serwerze”, a panel zaproponuje adres w rodzaju `anna-nowak.klienci.mojafirma.pl` (z e-maila klienta). Certyfikat SSL każdy taki adres dostaje osobno, jak zwykła domena.
+## File manager
+The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in.
 
-## Aplikacje dla stron
-W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki strony, bazy danych, poczta) i można jednym kliknięciem zainstalować **WordPress (PL), WooCommerce, PrestaShop, OpenCart, Magento, Joomlę, Moodle (platforma kursów online), Nextcloud (chmura na pliki), MediaWiki (baza wiedzy) lub Matomo (statystyki odwiedzin)**. Nextcloud i MediaWiki instalują się w całości z gotowym kontem administratora (Nextcloud trzyma pliki użytkowników w osobnym folderze `nextcloud-data-<domena>`, wliczanym do limitu dysku); Matomo kończy się krótkim kreatorem w przeglądarce. Magento wymaga min. 4 GB RAM; panel sam doinstaluje OpenSearch i Composer, przeprowadzi instalację (po polsku, PLN), ustawi nginx na folder `pub/` i cron (Moodle: pliki kursów trzymane w osobnym folderze `moodledata-<domena>` poza stroną, wliczane do limitu dysku; cron co minutę), a login do panelu sklepu pokaże w karcie aplikacji. Kod pochodzi z Mage-OS — społecznościowej dystrybucji Magento Open Source, instalowanej bez kluczy Adobe. Panel sam: doinstaluje PHP z rozszerzeniami i MariaDB (jeśli ich brak), utworzy bazę i użytkownika z losowym hasłem, pobierze najnowszą wersję, wpisze konfigurację (WordPress), ustawi właściciela plików `www-data`. Dane bazy widać w karcie aplikacji (hasło ukryte, przycisk „Pokaż”). Działa też dla zwykłych użytkowników na ich domenach. Folder strony musi być pusty.
+## Logs, statistics and attack alerts
+The **Logi i Monitoring** tab:
+- **Statistics** (1 h / 24 h / 7 days / 30 days): site traffic, HTTP codes, most active IPs, 404 errors, scanning attempts (wp-login, .env, phpmyadmin…), SSH attacks, firewall blocks, failed panel logins.
+- **Log viewer**: nginx, PHP-FPM, Certbot, SSH/sudo, UFW, Fail2ban, panel logins, syslog, kernel, panel service, MySQL, PostgreSQL, mail, Docker — with search, an error filter and live view.
+- **Attack alerts**: an e-mail when thresholds are exceeded (e.g. 5 failed panel logins in 15 minutes).
+
+> Firewall statistics need UFW logging turned on: `sudo ufw logging on`.
 
 ## Firewall
-Zakładka **Firewall** pokazuje reguły UFW i otwarte porty jako tabele z akcjami: dodawanie i usuwanie reguł, otwieranie i blokowanie portów, blokowanie adresów IP (także jednym kliknięciem ze statystyk ataków), włączanie zapory. Panel nie pozwala odciąć sobie dostępu: porty 22 (SSH) i 8080 (panel) są chronione, a przy włączaniu zapory otwierane automatycznie.
+The **Firewall** tab shows UFW rules and open ports as tables with actions: add and delete rules, open and block ports, block IP addresses (also with one click from the attack statistics), turn the firewall on. The panel will not let you lock yourself out: ports 22 (SSH) and 8080 (panel) are protected and opened automatically when the firewall is turned on.
 
-## Automatyczne kopie zapasowe
-Zakładka **Kopie zapasowe**: harmonogramy (co godzinę / codziennie / co tydzień / co miesiąc) z wybranymi folderami i opcjonalnie wszystkimi bazami MySQL/MariaDB i PostgreSQL. Panel trzyma tylko N ostatnich kopii, pozwala uruchomić kopię od ręki, pobrać i usunąć archiwum. Archiwa: `/var/backups/linux-panel/`. Harmonogram działa, gdy działa usługa panelu.
+## Scheduled backups
+The **Kopie zapasowe** tab: schedules (hourly / daily / weekly / monthly) with chosen folders and optionally all MySQL/MariaDB and PostgreSQL databases. The panel keeps only the last N backups and lets you run a backup now, download and delete archives. Archives: `/var/backups/linux-panel/`. Schedules run while the panel service is running.
 
-## Aktualizacja panelu (Auto-Update)
-Po instalacji każdą nową wersję z GitHuba możesz wgrać **bezpośrednio z poziomu panelu**:
-1. Wejdź w **Ustawienia**.
-2. Kliknij przycisk **Aktualizuj panel z GitHuba** — panel sam pobierze najnowszy kod, doinstaluje zależności i zrestartuje usługę `vps-panel`.
+## Updating the panel
+In **Ustawienia** click **Aktualizuj panel z GitHuba** — the panel pulls the newest code, installs dependencies and restarts the `vps-panel` service. Or from a terminal:
 
-Możesz też uruchomić aktualizację z terminala:
 ```bash
 curl -sSL https://raw.githubusercontent.com/janusz9420/VPSpanel/main/install.sh | sudo bash
 ```
 
-## Otwarcie portu w zaporze (UFW)
-Jeśli port `8080` jest zablokowany przez zaporę:
+## Opening the panel port in the firewall
+If port `8080` is blocked:
 
 ```bash
 sudo ufw allow 8080/tcp && sudo ufw reload
