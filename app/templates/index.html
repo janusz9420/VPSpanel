@@ -76,9 +76,13 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           Logi i Monitoring
         </button>
-        <button onclick="showView('system', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('firewall', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          Firewall i Usługi
+        </button>
+        <button onclick="showView('settings', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          System i Firewall
+          Ustawienia
         </button>
       </nav>
     </div>
@@ -299,21 +303,28 @@
         <pre id="logsPreview" class="p-4 rounded-xl bg-[#111113] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-96"></pre>
       </div>
 
-      <!-- VIEW: System (Table-first + Modals) -->
-      <div id="view-system" class="main-view hidden space-y-4">
+      <!-- VIEW: Firewall & Services -->
+      <div id="view-firewall" class="main-view hidden space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <h2 class="text-sm font-medium text-zinc-400">Usługi, Firewall, Kopie zapasowe i Cron</h2>
-          <div class="flex gap-2">
-            <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Otwórz port UFW</button>
-            <button onclick="openModal('backup')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Utwórz kopię</button>
-            <button onclick="openModal('cron')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj Cron</button>
-          </div>
+          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW) i usługi systemowe</h2>
+          <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Otwórz port UFW</button>
         </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
             <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Usługa</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Akcja</th></tr></thead>
             <tbody id="servicesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- VIEW: Settings, Backups, Cron & Updates -->
+      <div id="view-settings" class="main-view hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-sm font-medium text-zinc-400">Ustawienia serwera, kopie zapasowe, Cron i aktualizacje</h2>
+          <div class="flex gap-2">
+            <button onclick="openModal('backup')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">+ Utwórz kopię</button>
+            <button onclick="openModal('cron')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj Cron</button>
+          </div>
         </div>
 
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -347,7 +358,7 @@
 
   <script>
     let activeDomain = '';
-    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', system: 'System, Backup i Firewall' };
+    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', firewall: 'Firewall i Usługi', settings: 'Ustawienia i Aktualizacje' };
 
     function showAlert(msg, isError = false) {
       const el = document.getElementById('alert');
@@ -475,7 +486,8 @@
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
       if (view === 'logs') loadLogs();
-      if (view === 'system') { loadServicesTable(); loadUpdates(); }
+      if (view === 'firewall') loadServicesTable();
+      if (view === 'settings') loadUpdates();
     }
 
     function openDomain(domain) {
