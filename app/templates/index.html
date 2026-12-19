@@ -581,6 +581,17 @@
           <div id="baseDomainStatus" class="text-xs text-zinc-500"></div>
         </form>
 
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+          <div class="flex justify-between items-center">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Skrzynki e-mail (Admin — dowolna domena)</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Twórz skrzynki pocztowe w Postfix bez konieczności zakładania strony WWW w panelu.</p>
+            </div>
+            <button onclick="openModal('adminEmail')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz skrzynkę</button>
+          </div>
+          <div id="adminMailList" class="text-xs text-zinc-400">Ładowanie skrzynek...</div>
+        </div>
+
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <form onsubmit="saveSmtp(event)" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
             <div>
@@ -1044,7 +1055,7 @@
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
-      if (view === 'settings') { loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); }
+      if (view === 'settings') { loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); loadAdminEmails(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
@@ -1803,6 +1814,31 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    async function loadAdminEmails() {
+      const el = document.getElementById('adminMailList');
+      if (!el) return;
+      try {
+        const res = await fetch('/api/email');
+        const data = await res.json();
+        const list = data.mailboxes || [];
+        if (!list.length) { el.innerHTML = '<div class="text-zinc-500">Brak skrzynek pocztowych. Kliknij „+ Utwórz skrzynkę”.</div>'; return; }
+        el.innerHTML = '<div class="divide-y divide-zinc-800">' + list.map(m => `
+          <div class="py-2 flex justify-between items-center">
+            <span class="text-sm text-white font-medium">${escapeHtml(m)}</span>
+            <button onclick="deleteAdminEmail('${escapeHtml(m)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+          </div>`).join('') + '</div>';
+      } catch (_) {}
+    }
+
+    async function deleteAdminEmail(addr) {
+      try {
+        const res = await fetch(`/api/email/${encodeURIComponent(addr)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Błąd usuwania');
+        showAlert(`Usunięto skrzynkę ${addr}`);
+        loadAdminEmails();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     async function createAdminEmail(e) {
       e.preventDefault();
       try {
@@ -1812,6 +1848,7 @@
         });
         closeModal();
         showAlert(`Utworzono skrzynkę ${data.email}`);
+        loadAdminEmails();
       } catch (err) { showAlert(err.message, true); }
     }
 
