@@ -335,6 +335,7 @@ window.I18N_EN = {
 "Miejsce na bazę danych": "Space for the database",
 "Miejsce na pliki strony i pocztę": "Space for site files and mail",
 "Minuta (godzina bez znaczenia)": "Minute (hour doesn't matter)",
+"MongoDB 8.0 nie ma paczek dla {0}": "MongoDB 8.0 has no packages for {0}",
 "Moodle wymaga PHP 8.1 lub nowszego, a na serwerze jest PHP {0}.{1}.": "Moodle needs PHP 8.1 or newer, and the server has PHP {0}.{1}.",
 "Moodle {0} jest gotowy. Zaloguj się jako administrator danymi poniżej i dodaj pierwszy kurs.": "Moodle {0} is ready. Log in as administrator with the details below and add your first course.",
 "Musi zostać co najmniej jeden administrator": "At least one administrator must remain",

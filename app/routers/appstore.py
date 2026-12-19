@@ -26,12 +26,27 @@ set -e
 . /etc/os-release
 apt-get install -y --no-remove gnupg curl
 curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | gpg --dearmor --yes -o /usr/share/keyrings/mongodb-server-8.0.gpg
-if [ "$ID" = "debian" ]; then
-  echo "deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/debian $VERSION_CODENAME/mongodb-org/8.0 main" > /etc/apt/sources.list.d/mongodb-org-8.0.list
+LIST=/etc/apt/sources.list.d/mongodb-org-8.0.list
+use_repo() {  # $1 = release codename the MongoDB packages are built for
+  if [ "$ID" = "debian" ]; then
+    echo "deb [signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/debian $1/mongodb-org/8.0 main" > "$LIST"
+  else
+    echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $1/mongodb-org/8.0 multiverse" > "$LIST"
+  fi
+  apt-get update -qq || true
+  apt-cache policy mongodb-org | grep -q 'Candidate: [0-9]'
+}
+# MongoDB publishes packages for a new distribution release only some time after it
+# comes out; until then the packages for the previous release work on it.
+if [ "$ID" = "debian" ]; then FALLBACK="bookworm"; else FALLBACK="noble"; fi
+if use_repo "$VERSION_CODENAME"; then
+  echo "MongoDB: repozytorium dla $VERSION_CODENAME"
+elif [ "$VERSION_CODENAME" != "$FALLBACK" ] && use_repo "$FALLBACK"; then
+  echo "MongoDB: brak paczek dla $VERSION_CODENAME, użyto paczek dla $FALLBACK"
 else
-  echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $VERSION_CODENAME/mongodb-org/8.0 multiverse" > /etc/apt/sources.list.d/mongodb-org-8.0.list
+  rm -f "$LIST"; apt-get update -qq || true
+  echo "MongoDB 8.0 nie ma paczek dla $PRETTY_NAME" >&2; exit 1
 fi
-apt-get update
 apt-get install -y --no-remove mongodb-org
 systemctl enable --now mongod
 """
