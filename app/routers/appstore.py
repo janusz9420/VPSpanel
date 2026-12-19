@@ -34,7 +34,7 @@ use_repo() {  # $1 = release codename the MongoDB packages are built for
     echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg] https://repo.mongodb.org/apt/ubuntu $1/mongodb-org/8.0 multiverse" > "$LIST"
   fi
   apt-get update -qq || true
-  apt-cache policy mongodb-org | grep -q 'Candidate: [0-9]'
+  LC_ALL=C apt-cache policy mongodb-org | grep -q 'Candidate: [0-9]'
 }
 # MongoDB publishes packages for a new distribution release only some time after it
 # comes out; until then the packages for the previous release work on it.

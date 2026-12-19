@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -79,6 +80,12 @@ def cmd_error(res: "CommandResult", label: str = "") -> str:
     return f"{head}{body}\n(kod wyjścia: {res.returncode})"
 
 
+# Commands run in English: the panel reads their output (apt, ufw, systemctl...), and on a
+# server set to Polish that output is translated. C.UTF-8 keeps non-ASCII file names intact.
+_CMD_ENV = {k: v for k, v in os.environ.items() if k not in ("LANGUAGE", "LC_MESSAGES")}
+_CMD_ENV.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
+
+
 def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None) -> CommandResult:
     """Run a system command safely without shell=True."""
     try:
@@ -89,6 +96,7 @@ def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None
             text=True,
             timeout=timeout,
             check=False,
+            env=_CMD_ENV,
         )
         return CommandResult(
             ok=proc.returncode == 0,
