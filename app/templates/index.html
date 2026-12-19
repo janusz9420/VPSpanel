@@ -268,6 +268,10 @@
           <div><div class="font-semibold text-white">MongoDB</div><p class="text-xs text-zinc-400 mt-1">Dokumentowa baza NoSQL</p></div>
           <button onclick="installEngine('mongodb')" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
         </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+          <div><div class="font-semibold text-white">Node.js 20 LTS + PM2</div><p class="text-xs text-zinc-400 mt-1">Środowisko JavaScript i menedżer procesów do aplikacji Node / Next.js</p></div>
+          <button onclick="installNodejs(this)" class="mt-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj</button>
+        </div>
       </div>
 
       <!-- VIEW: Databases (Table-first + Modal) -->
@@ -313,12 +317,30 @@
 
       <!-- VIEW: Backups -->
       <div id="view-backups" class="main-view hidden space-y-4">
-        <div class="flex justify-between items-center">
-          <h2 class="text-sm font-medium text-zinc-400">Kopie zapasowe (.tar.gz)</h2>
-          <button onclick="openModal('backup')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz kopię</button>
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h2 class="text-sm font-medium text-zinc-400">Automatyczne kopie zapasowe</h2>
+            <p id="bakInfo" class="text-xs text-zinc-500 mt-0.5"></p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="loadBackups()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+            <button onclick="openBackupJobModal()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Nowy harmonogram</button>
+          </div>
         </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-6 text-sm text-zinc-400">
-          Kopie zapasowe zapisywane są na serwerze w katalogu <code class="text-zinc-200">/var/backups/linux-panel/</code>. Kliknij „+ Utwórz kopię”, aby zarchiwizować wybrany folder (np. <code class="text-zinc-200">/home</code>).
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-5 py-3">Nazwa i zawartość</th><th class="px-5 py-3">Harmonogram</th><th class="px-5 py-3">Ostatnio</th><th class="px-5 py-3">Następna</th><th class="px-5 py-3 text-right">Akcje</th></tr></thead>
+            <tbody id="bakJobs" class="divide-y divide-zinc-800"></tbody>
+          </table></div>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-zinc-800 text-sm font-semibold text-white">Archiwa na serwerze</div>
+          <div class="max-h-[480px] overflow-y-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase sticky top-0"><tr><th class="px-5 py-3">Plik</th><th class="px-5 py-3">Zadanie</th><th class="px-5 py-3">Utworzono</th><th class="px-5 py-3 text-right">Rozmiar</th><th class="px-5 py-3 text-right">Akcje</th></tr></thead>
+              <tbody id="bakArchives" class="divide-y divide-zinc-800"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -454,16 +476,40 @@
 
       <!-- VIEW: Firewall -->
       <div id="view-firewall" class="main-view hidden space-y-4">
-        <div class="flex flex-wrap justify-between items-center gap-2">
-          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW) i otwarte porty</h2>
-          <div class="flex gap-2">
-            <button onclick="loadFirewall()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież porty</button>
-            <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Otwórz port UFW</button>
-          </div>
+        <div id="fwStatus" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-wrap items-center gap-4">
+          <span class="text-sm text-zinc-500">Ładowanie…</span>
         </div>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
-          <h3 class="text-sm font-semibold text-white">Aktywne reguły UFW i nasłuchujące porty</h3>
-          <pre id="firewallPreview" class="p-3.5 rounded-lg bg-[#09090b] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-60">Ładowanie...</pre>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Reguły zapory (UFW)</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Reguły sprawdzane są od góry — pierwsza pasująca decyduje.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openFwRuleModal('deny-ip')" class="px-3.5 py-2 rounded-lg bg-red-600/80 hover:bg-red-600 text-xs font-medium text-white">Zablokuj adres IP</button>
+              <button onclick="openFwRuleModal()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj regułę</button>
+              <button onclick="loadFirewall()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-5 py-3 w-12">Nr</th><th class="px-5 py-3">Port / cel</th><th class="px-5 py-3">Akcja</th><th class="px-5 py-3">Skąd</th><th class="px-5 py-3">Opis</th><th class="px-5 py-3 text-right">Akcje</th></tr></thead>
+            <tbody id="fwRules" class="divide-y divide-zinc-800"></tbody>
+          </table></div>
+        </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-white">Otwarte porty na serwerze</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Programy, które nasłuchują na połączenia. „Lokalny” = dostępny tylko z tego serwera.</p>
+            </div>
+            <label class="flex items-center gap-1.5 text-xs text-zinc-400"><input id="fwShowLocal" type="checkbox" onchange="renderFwPorts()" /> Pokaż też lokalne</label>
+          </div>
+          <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-5 py-3">Port</th><th class="px-5 py-3">Program</th><th class="px-5 py-3">Adres</th><th class="px-5 py-3">Zapora</th><th class="px-5 py-3 text-right">Akcje</th></tr></thead>
+            <tbody id="fwPorts" class="divide-y divide-zinc-800"></tbody>
+          </table></div>
         </div>
       </div>
 
@@ -816,13 +862,6 @@
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Uruchom</button>
               </form>`
         },
-        firewall: {
-          t: 'Otwórz port w UFW',
-          h: `<form onsubmit="allowPort(event)" class="space-y-3">
-                <input id="fwPort" type="number" placeholder="Port (np. 443)" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Otwórz port</button>
-              </form>`
-        },
         backup: {
           t: 'Utwórz kopię zapasową',
           h: `<form onsubmit="createBackup(event)" class="space-y-3">
@@ -869,6 +908,7 @@
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
       if (view === 'settings') loadUpdates();
+      if (view === 'backups') loadBackups();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
     }
 
@@ -1082,6 +1122,16 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    async function installNodejs(btn) {
+      btn.disabled = true; btn.textContent = 'Instalowanie… (do kilku minut)';
+      try {
+        showAlert('Instalowanie Node.js 20 LTS i PM2…');
+        await api('/api/domains/nodejs/install', {});
+        showAlert('Zainstalowano Node.js 20 LTS + PM2.');
+      } catch (err) { showAlert(err.message, true); }
+      finally { btn.disabled = false; btn.textContent = 'Instaluj'; }
+    }
+
     async function installEngine(engine) {
       try {
         showAlert(`Instalowanie ${engine}...`);
@@ -1100,22 +1150,177 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    let fwData = null;
+    const FW_ACTION = {
+      ALLOW: ['Zezwól', 'bg-emerald-500/15 text-emerald-400'],
+      DENY: ['Blokuj', 'bg-red-500/15 text-red-400'],
+      REJECT: ['Odrzuć', 'bg-red-500/15 text-red-400'],
+      LIMIT: ['Limit (anty-brute-force)', 'bg-amber-500/15 text-amber-400'],
+    };
+    const KNOWN_PORTS = { 22: 'SSH', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 443: 'HTTPS', 3306: 'MySQL', 5432: 'PostgreSQL', 6379: 'Redis', 8080: 'VPS Panel', 27017: 'MongoDB', 21: 'FTP', 587: 'SMTP', 993: 'IMAPS', 110: 'POP3', 143: 'IMAP' };
+
     async function loadFirewall() {
-      const el = document.getElementById('firewallPreview');
       try {
-        const res = await fetch('/api/server/firewall');
-        const data = await readJson(res);
-        el.textContent = `=== UFW ===\n${data.ufw}\n\n=== NASŁUCHUJĄCE PORTY (ss -tulpn) ===\n${data.listening}`;
-      } catch (_) { el.textContent = 'Błąd pobierania portów.'; }
+        const res = await fetch('/api/firewall');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd odczytu zapory'));
+        fwData = d;
+        renderFwStatus(); renderFwRules(); renderFwPorts();
+      } catch (err) {
+        document.getElementById('fwStatus').innerHTML = `<span class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</span>`;
+      }
     }
 
-    async function allowPort(e) {
+    function renderFwStatus() {
+      const st = fwData.status;
+      const el = document.getElementById('fwStatus');
+      if (!st.installed) { el.innerHTML = '<span class="text-sm text-amber-400">UFW nie jest zainstalowany. Zainstaluj: <code>sudo apt install ufw</code></span>'; return; }
+      el.innerHTML = `
+        <div class="flex items-center gap-3">
+          <span class="w-3 h-3 rounded-full ${st.active ? 'bg-emerald-500' : 'bg-zinc-500'}"></span>
+          <div><div class="text-sm font-semibold text-white">Zapora ${st.active ? 'włączona' : 'wyłączona'}</div>
+          <div class="text-xs text-zinc-500">${st.active ? `Domyślnie przychodzące: <b>${st.default_incoming === 'deny' ? 'blokowane' : escapeHtml(st.default_incoming)}</b>, wychodzące: <b>${st.default_outgoing === 'allow' ? 'dozwolone' : escapeHtml(st.default_outgoing)}</b>` : 'Ruch nie jest filtrowany — reguły nie działają.'}</div></div>
+        </div>
+        <div class="ml-auto flex flex-wrap items-center gap-3">
+          <label class="flex items-center gap-1.5 text-xs text-zinc-400" title="Potrzebne do statystyk blokad w Logach">
+            <input type="checkbox" ${st.logging && st.logging !== 'off' ? 'checked' : ''} onchange="fwSetLogging(this.checked)" /> Zapisuj blokady w logu
+          </label>
+          <button onclick="fwToggle(${!st.active})" class="px-3.5 py-2 rounded-lg text-xs font-medium text-white ${st.active ? 'bg-red-600/80 hover:bg-red-600' : 'bg-emerald-600 hover:bg-emerald-500'}">${st.active ? 'Wyłącz zaporę' : 'Włącz zaporę'}</button>
+        </div>`;
+    }
+
+    function renderFwRules() {
+      const tbody = document.getElementById('fwRules');
+      if (!fwData.rules.length) { tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-6 text-center text-sm text-zinc-500">Brak reguł.</td></tr>'; return; }
+      tbody.innerHTML = fwData.rules.map(r => {
+        const [label, cls] = FW_ACTION[r.action] || [r.action, 'bg-zinc-500/15 text-zinc-400'];
+        const service = r.port && KNOWN_PORTS[r.port] ? ` <span class="text-xs text-zinc-500">${KNOWN_PORTS[r.port]}</span>` : '';
+        return `<tr class="hover:bg-zinc-900/50">
+          <td class="px-5 py-3 text-xs text-zinc-500">${r.num}</td>
+          <td class="px-5 py-3 font-mono text-xs text-white">${escapeHtml(r.to === 'Anywhere' ? 'wszystkie porty' : r.to)}${service}${r.v6 ? ' <span class="text-[10px] px-1 rounded bg-zinc-500/15 text-zinc-400">IPv6</span>' : ''}</td>
+          <td class="px-5 py-3"><span class="px-2 py-0.5 rounded text-xs whitespace-nowrap ${cls}">${label}</span></td>
+          <td class="px-5 py-3 font-mono text-xs text-zinc-300">${r.from === 'Anywhere' ? '<span class="font-sans text-zinc-500">z każdego adresu</span>' : escapeHtml(r.from)}</td>
+          <td class="px-5 py-3 text-xs text-zinc-400">${escapeHtml(r.comment)}</td>
+          <td class="px-5 py-3 text-right"><button onclick="fwDeleteRule(${r.num}, ${jsArg(r.to + ' ' + label + ' ' + r.from)})" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function renderFwPorts() {
+      const tbody = document.getElementById('fwPorts');
+      const showLocal = document.getElementById('fwShowLocal').checked;
+      const rows = fwData.ports.filter(p => showLocal || p.public);
+      if (!rows.length) { tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-sm text-zinc-500">${escapeHtml(fwData.ports_error || 'Brak otwartych portów.')}</td></tr>`; return; }
+      tbody.innerHTML = rows.map(p => {
+        let zone;
+        if (!p.public) zone = '<span class="whitespace-nowrap px-2 py-0.5 rounded text-xs bg-zinc-500/15 text-zinc-400">Lokalny — niedostępny z internetu</span>';
+        else if (!fwData.status.active) zone = '<span class="whitespace-nowrap px-2 py-0.5 rounded text-xs bg-amber-500/15 text-amber-400">Otwarty (zapora wyłączona)</span>';
+        else if (p.ufw === 'ALLOW' || p.ufw === 'LIMIT') zone = '<span class="whitespace-nowrap px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Dostępny z internetu</span>';
+        else zone = `<span class="whitespace-nowrap px-2 py-0.5 rounded text-xs bg-zinc-500/15 text-zinc-300">Zablokowany przez zaporę</span>`;
+        const allowed = p.ufw === 'ALLOW' || p.ufw === 'LIMIT';
+        const protectedPort = p.port === 22 || p.port === 8080;
+        const actions = !p.public ? '' : allowed
+          ? (protectedPort ? '<span class="text-[11px] text-zinc-500">chroniony</span>' : `<button onclick="fwQuickRule('deny', ${p.port}, '${p.protocol}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Zablokuj</button>`)
+          : `<button onclick="fwQuickRule('allow', ${p.port}, '${p.protocol}')" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-xs text-white">Otwórz</button>`;
+        return `<tr class="hover:bg-zinc-900/50">
+          <td class="px-5 py-3 font-mono text-sm text-white">${p.port}<span class="text-xs text-zinc-500">/${p.protocol}</span>${KNOWN_PORTS[p.port] ? ` <span class="font-sans text-xs text-zinc-500">${KNOWN_PORTS[p.port]}</span>` : ''}</td>
+          <td class="px-5 py-3 text-sm text-zinc-200 whitespace-nowrap">${escapeHtml(p.process || '—')}${p.pid ? ` <span class="text-[11px] text-zinc-500">PID ${p.pid}</span>` : ''}</td>
+          <td class="px-5 py-3 font-mono text-xs text-zinc-400">${escapeHtml(p.address)}</td>
+          <td class="px-5 py-3">${zone}</td>
+          <td class="px-5 py-3 text-right whitespace-nowrap">${actions}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function openFwRuleModal(mode) {
+      const ipOnly = mode === 'deny-ip';
+      document.getElementById('modalTitle').textContent = ipOnly ? 'Zablokuj adres IP' : 'Nowa reguła zapory';
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="fwAddRule(event, ${ipOnly})" class="space-y-3">
+          ${ipOnly ? '' : `<label class="block text-xs text-zinc-400">Akcja
+            <select id="fwAction" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+              <option value="allow">Zezwól (otwórz port)</option><option value="deny">Blokuj (po cichu)</option><option value="reject">Odrzuć (z odpowiedzią)</option><option value="limit">Limit — blokuj po 6 próbach w 30 s</option>
+            </select></label>`}
+          <label class="block text-xs text-zinc-400">Adres IP lub sieć ${ipOnly ? '' : '(puste = z każdego adresu)'}
+            <input id="fwFrom" type="text" placeholder="np. 45.1.0.3 albo 10.0.0.0/8" ${ipOnly ? 'required' : ''} class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white font-mono" /></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-xs text-zinc-400">Port ${ipOnly ? '(puste = wszystkie)' : ''}
+              <input id="fwPortIn" type="number" min="1" max="65535" placeholder="np. 443" ${ipOnly ? '' : ''} class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+            <label class="block text-xs text-zinc-400">Protokół
+              <select id="fwProto" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="tcp">TCP</option><option value="udp">UDP</option><option value="any">TCP i UDP</option></select></label>
+          </div>
+          <label class="block text-xs text-zinc-400">Opis (opcjonalnie)
+            <input id="fwComment" type="text" maxlength="60" placeholder="np. atak na SSH" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+          <div id="fwErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
+          <button type="submit" class="w-full py-2 rounded-lg ${ipOnly ? 'bg-red-600/80 hover:bg-red-600' : 'bg-zinc-800 hover:bg-zinc-700 border border-zinc-700'} text-sm font-medium text-white">${ipOnly ? 'Zablokuj' : 'Dodaj regułę'}</button>
+        </form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    async function fwAddRule(e, ipOnly) {
       e.preventDefault();
+      const port = document.getElementById('fwPortIn').value;
+      const body = {
+        action: ipOnly ? 'deny' : document.getElementById('fwAction').value,
+        port: port ? parseInt(port, 10) : null,
+        protocol: document.getElementById('fwProto').value,
+        from_ip: document.getElementById('fwFrom').value.trim(),
+        comment: document.getElementById('fwComment').value.trim(),
+      };
       try {
-        const data = await api('/api/server/firewall/allow', { port: parseInt(document.getElementById('fwPort').value, 10), protocol: 'tcp' });
+        if (ipOnly && !body.port) await api('/api/firewall/block-ip', { ip: body.from_ip, comment: body.comment });
+        else await api('/api/firewall/rules', body);
         closeModal();
-        showAlert(`Otwarto port ${data.port}/tcp`);
+        showAlert(ipOnly ? `Zablokowano ${body.from_ip}` : 'Dodano regułę zapory.');
         loadFirewall();
+      } catch (err) {
+        const box = document.getElementById('fwErr'); box.textContent = err.message; box.classList.remove('hidden');
+      }
+    }
+
+    async function fwQuickRule(action, port, protocol) {
+      if (action === 'deny' && !confirm(`Zablokować port ${port}/${protocol} dla wszystkich z internetu?`)) return;
+      try {
+        await api('/api/firewall/rules', { action, port, protocol, from_ip: '', comment: action === 'allow' ? 'otwarte z panelu' : 'zablokowane z panelu' });
+        showAlert(action === 'allow' ? `Otwarto port ${port}/${protocol}` : `Zablokowano port ${port}/${protocol}`);
+        loadFirewall();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function fwDeleteRule(num, desc, force = false) {
+      if (!force && !confirm(`Usunąć regułę nr ${num}?\n${desc}`)) return;
+      try {
+        const res = await fetch(`/api/firewall/rules/${num}${force ? '?force=true' : ''}`, { method: 'DELETE' });
+        const d = await readJson(res);
+        if (res.status === 409) {
+          if (confirm(`${errText(d, '')}\n\nCzy na pewno usunąć mimo to?`)) return fwDeleteRule(num, desc, true);
+          return;
+        }
+        if (!res.ok) throw new Error(errText(d, 'Błąd usuwania'));
+        showAlert(`Usunięto regułę nr ${num}`);
+        loadFirewall();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function fwToggle(enable) {
+      if (!confirm(enable ? 'Włączyć zaporę? Porty 22 (SSH) i 8080 (panel) zostaną automatycznie otwarte, reszta zgodnie z regułami.' : 'Wyłączyć zaporę? Wszystkie porty staną się dostępne z internetu.')) return;
+      try {
+        await api('/api/firewall/toggle', { enable });
+        showAlert(enable ? 'Zapora włączona.' : 'Zapora wyłączona.');
+        loadFirewall();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function fwSetLogging(on) {
+      try { await api('/api/firewall/logging', { on }); showAlert(on ? 'Logowanie blokad włączone.' : 'Logowanie blokad wyłączone.'); }
+      catch (err) { showAlert(err.message, true); loadFirewall(); }
+    }
+
+    async function blockIpFromStats(ip, reason) {
+      if (!confirm(`Zablokować adres ${ip} w zaporze (wszystkie porty)?`)) return;
+      try {
+        const d = await api('/api/firewall/block-ip', { ip, comment: reason });
+        showAlert(`Zablokowano ${ip}.${d.note ? ' ' + d.note : ''}`);
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -1207,6 +1412,155 @@
       } catch (_) {}
     }
 
+    let bakData = null, bakPoll = null;
+    const WEEKDAYS = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
+    const pad2 = n => String(n).padStart(2, '0');
+    function bakScheduleText(j) {
+      const t = `${pad2(j.hour)}:${pad2(j.minute)}`;
+      if (j.frequency === 'hourly') return `co godzinę (o :${pad2(j.minute)})`;
+      if (j.frequency === 'daily') return `codziennie o ${t}`;
+      if (j.frequency === 'weekly') return `co tydzień — ${WEEKDAYS[j.weekday]} o ${t}`;
+      return `co miesiąc — ${j.day}. dnia o ${t}`;
+    }
+
+    async function loadBackups() {
+      try {
+        const res = await fetch('/api/backups');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        bakData = d;
+        const total = d.archives.reduce((a, x) => a + x.size, 0);
+        document.getElementById('bakInfo').textContent = `Katalog: ${d.root} · ${d.archives.length} archiwów, razem ${fmtBytes(total)}${d.disk ? ` · wolne miejsce na dysku: ${fmtBytes(d.disk.free)}` : ''}`;
+        const jobs = document.getElementById('bakJobs');
+        jobs.innerHTML = d.jobs.length ? d.jobs.map(j => {
+          const what = [...j.sources.map(escapeHtml), j.include_databases ? '<span class="text-sky-400">wszystkie bazy danych</span>' : ''].filter(Boolean).join(', ');
+          let last = '<span class="text-zinc-500">jeszcze nie było</span>';
+          if (j.running) last = '<span class="px-2 py-0.5 rounded text-xs bg-sky-500/15 text-sky-400">W trakcie…</span>';
+          else if (j.last_run) last = `<div class="text-xs text-zinc-300">${escapeHtml(j.last_run)}</div>` + (j.last_status === 'ok'
+            ? '<span class="px-2 py-0.5 rounded text-[11px] bg-emerald-500/15 text-emerald-400">OK</span>'
+            : `<span class="px-2 py-0.5 rounded text-[11px] bg-red-500/15 text-red-400" title="${escapeHtml(j.last_error)}">Błąd</span><div class="text-[11px] text-red-400 whitespace-pre-wrap max-w-xs mt-1">${escapeHtml(j.last_error)}</div>`)
+            + ((j.last_notes || []).length ? `<div class="text-[11px] text-zinc-500 mt-1">${j.last_notes.map(escapeHtml).join('<br>')}</div>` : '');
+          return `<tr class="align-top hover:bg-zinc-900/50">
+            <td class="px-5 py-3 min-w-[240px]"><div class="text-sm font-medium text-white">${escapeHtml(j.name)}</div><div class="text-xs text-zinc-400 mt-0.5 font-mono break-all">${what}</div><div class="text-[11px] text-zinc-500 mt-0.5">przechowuj ${j.keep} ostatnich</div></td>
+            <td class="px-5 py-3 text-xs text-zinc-300">${j.enabled ? bakScheduleText(j) : '<span class="text-zinc-500">wstrzymane</span>'}</td>
+            <td class="px-5 py-3">${last}</td>
+            <td class="px-5 py-3 text-xs text-zinc-300 whitespace-nowrap">${escapeHtml(j.next_run || '—')}</td>
+            <td class="px-5 py-3 text-right whitespace-nowrap space-x-1">
+              <button onclick="runBackupJob(${jsArg(j.id)})" ${j.running ? 'disabled' : ''} class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs text-white">Uruchom teraz</button>
+              <button onclick="openBackupJobModal(${jsArg(j.id)})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Edytuj</button>
+              <button onclick="deleteBackupJob(${jsArg(j.id)}, ${jsArg(j.name)})" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+            </td></tr>`;
+        }).join('') : '<tr><td colspan="5" class="px-5 py-6 text-center text-sm text-zinc-500">Brak harmonogramów. Kliknij „+ Nowy harmonogram”, np. codzienna kopia /home i baz danych o 3:00.</td></tr>';
+        const arch = document.getElementById('bakArchives');
+        arch.innerHTML = d.archives.length ? d.archives.map(a => `
+          <tr class="hover:bg-zinc-900/50">
+            <td class="px-5 py-2.5 font-mono text-xs text-zinc-200 break-all">${escapeHtml(a.name)}</td>
+            <td class="px-5 py-2.5 text-xs text-zinc-400">${escapeHtml(a.job_name)}</td>
+            <td class="px-5 py-2.5 text-xs text-zinc-400 whitespace-nowrap">${escapeHtml(a.created)}</td>
+            <td class="px-5 py-2.5 text-xs text-zinc-300 text-right whitespace-nowrap">${fmtBytes(a.size)}</td>
+            <td class="px-5 py-2.5 text-right whitespace-nowrap space-x-1">
+              <a href="/api/backups/archives/download?name=${encodeURIComponent(a.name)}" class="inline-block px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Pobierz</a>
+              <button onclick="deleteArchive(${jsArg(a.name)})" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+            </td></tr>`).join('') : '<tr><td colspan="5" class="px-5 py-6 text-center text-sm text-zinc-500">Brak archiwów.</td></tr>';
+        clearTimeout(bakPoll);
+        if (d.jobs.some(j => j.running)) bakPoll = setTimeout(() => { if (!document.getElementById('view-backups').classList.contains('hidden')) loadBackups(); }, 3000);
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    function openBackupJobModal(jobId) {
+      const j = jobId && bakData ? bakData.jobs.find(x => x.id === jobId) : null;
+      const v = j || { name: '', sources: ['/home'], include_databases: true, frequency: 'daily', hour: 3, minute: 0, weekday: 6, day: 1, keep: 7, enabled: true };
+      const field = 'mt-1 w-full px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white';
+      document.getElementById('modalTitle').textContent = j ? `Edytuj: ${j.name}` : 'Nowy harmonogram kopii';
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="saveBackupJob(event, ${j ? jsArg(j.id) : 'null'})" class="space-y-3">
+          <label class="block text-xs text-zinc-400">Nazwa<input id="bjName" required maxlength="60" value="${escapeHtml(v.name)}" placeholder="np. Strony i bazy — codziennie" class="${field}" /></label>
+          <label class="block text-xs text-zinc-400">Foldery do skopiowania (jeden w linii)
+            <textarea id="bjSources" rows="3" class="${field} font-mono text-xs" placeholder="/home&#10;/etc/nginx">${escapeHtml(v.sources.join('\\n'))}</textarea></label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="bjDb" type="checkbox" ${v.include_databases ? 'checked' : ''} /> Dołącz wszystkie bazy MySQL/MariaDB i PostgreSQL</label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block text-xs text-zinc-400">Jak często
+              <select id="bjFreq" onchange="bjFreqChanged()" class="${field}">
+                <option value="hourly" ${v.frequency === 'hourly' ? 'selected' : ''}>Co godzinę</option>
+                <option value="daily" ${v.frequency === 'daily' ? 'selected' : ''}>Codziennie</option>
+                <option value="weekly" ${v.frequency === 'weekly' ? 'selected' : ''}>Co tydzień</option>
+                <option value="monthly" ${v.frequency === 'monthly' ? 'selected' : ''}>Co miesiąc</option>
+              </select></label>
+            <label class="block text-xs text-zinc-400"><span id="bjTimeLabel">Godzina</span>
+              <input id="bjTime" type="time" value="${pad2(v.hour)}:${pad2(v.minute)}" class="${field}" /></label>
+            <label id="bjWeekdayBox" class="block text-xs text-zinc-400">Dzień tygodnia
+              <select id="bjWeekday" class="${field}">${WEEKDAYS.map((d, i) => `<option value="${i}" ${v.weekday === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+            <label id="bjDayBox" class="block text-xs text-zinc-400">Dzień miesiąca (1-28)
+              <input id="bjDay" type="number" min="1" max="28" value="${v.day}" class="${field}" /></label>
+            <label class="block text-xs text-zinc-400">Ile ostatnich kopii trzymać
+              <input id="bjKeep" type="number" min="1" max="365" value="${v.keep}" class="${field}" /></label>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="bjEnabled" type="checkbox" ${v.enabled ? 'checked' : ''} /> Harmonogram aktywny</label>
+          <div id="bjErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">${j ? 'Zapisz' : 'Utwórz harmonogram'}</button>
+        </form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+      bjFreqChanged();
+    }
+
+    function bjFreqChanged() {
+      const f = document.getElementById('bjFreq').value;
+      document.getElementById('bjWeekdayBox').classList.toggle('hidden', f !== 'weekly');
+      document.getElementById('bjDayBox').classList.toggle('hidden', f !== 'monthly');
+      document.getElementById('bjTimeLabel').textContent = f === 'hourly' ? 'Minuta (godzina bez znaczenia)' : 'Godzina';
+    }
+
+    async function saveBackupJob(e, jobId) {
+      e.preventDefault();
+      const [hour, minute] = (document.getElementById('bjTime').value || '03:00').split(':').map(Number);
+      const body = {
+        name: document.getElementById('bjName').value,
+        sources: document.getElementById('bjSources').value.split('\n').map(x => x.trim()).filter(Boolean),
+        include_databases: document.getElementById('bjDb').checked,
+        frequency: document.getElementById('bjFreq').value, hour, minute,
+        weekday: parseInt(document.getElementById('bjWeekday').value, 10),
+        day: parseInt(document.getElementById('bjDay').value, 10) || 1,
+        keep: parseInt(document.getElementById('bjKeep').value, 10) || 7,
+        enabled: document.getElementById('bjEnabled').checked,
+      };
+      try {
+        const res = await fetch(jobId ? `/api/backups/jobs/${encodeURIComponent(jobId)}` : '/api/backups/jobs', { method: jobId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd zapisu'));
+        closeModal();
+        showAlert(`Zapisano harmonogram. Następna kopia: ${d.job.next_run || '—'}`);
+        loadBackups();
+      } catch (err) { const box = document.getElementById('bjErr'); box.textContent = err.message; box.classList.remove('hidden'); }
+    }
+
+    async function runBackupJob(id) {
+      try { await api(`/api/backups/jobs/${encodeURIComponent(id)}/run`, {}); showAlert('Kopia uruchomiona — status odświeża się automatycznie.'); loadBackups(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deleteBackupJob(id, name) {
+      if (!confirm(`Usunąć harmonogram „${name}”?`)) return;
+      const alsoFiles = confirm('Usunąć też wszystkie archiwa tego harmonogramu z dysku?\n\nOK = usuń archiwa, Anuluj = zostaw archiwa');
+      try {
+        const res = await fetch(`/api/backups/jobs/${encodeURIComponent(id)}?delete_archives=${alsoFiles}`, { method: 'DELETE' });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd usuwania'));
+        showAlert(`Usunięto harmonogram${d.archives_removed ? ` i ${d.archives_removed} archiwów` : ''}.`);
+        loadBackups();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deleteArchive(name) {
+      if (!confirm(`Trwale usunąć archiwum ${name}? Tego nie da się cofnąć.`)) return;
+      try {
+        const res = await fetch(`/api/backups/archives?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd usuwania'));
+        showAlert(`Usunięto ${name}`);
+        loadBackups();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     async function createBackup(e) {
       e.preventDefault();
       try {
@@ -1260,17 +1614,18 @@
         <div class="text-[11px] text-zinc-500 mt-0.5">${sub || ''}</div></div>`;
     }
 
-    function topTable(title, rows, keyLabel, empty, mono = true) {
+    function topTable(title, rows, keyLabel, empty, mono = true, blockReason = '') {
       const max = Math.max(1, ...rows.map(r => r.count));
       const body = rows.length ? rows.map(r => `
         <tr>
           <td class="px-4 py-2 ${mono ? 'font-mono text-xs' : 'text-xs'} text-zinc-200 max-w-0 w-full"><div class="truncate" title="${escapeHtml(r.key)}">${escapeHtml(r.key)}</div>
             <div class="mt-1 h-1 rounded-full bg-zinc-500/20"><div class="h-1 rounded-full" style="width:${(r.count / max * 100).toFixed(1)}%;background:#3b82f6"></div></div></td>
           <td class="px-4 py-2 text-right text-xs text-zinc-300 whitespace-nowrap align-top">${fmtNum(r.count)}</td>
-        </tr>`).join('') : `<tr><td colspan="2" class="px-4 py-4 text-xs text-zinc-500">${empty}</td></tr>`;
+          ${blockReason ? `<td class="pr-3 py-2 align-top"><button onclick="blockIpFromStats(${jsArg(r.key)}, ${jsArg(blockReason)})" title="Zablokuj ten adres w zaporze" class="px-2 py-0.5 rounded bg-red-600/80 hover:bg-red-600 text-[11px] text-white">Zablokuj</button></td>` : ''}
+        </tr>`).join('') : `<tr><td colspan="3" class="px-4 py-4 text-xs text-zinc-500">${empty}</td></tr>`;
       return `<div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
         <div class="px-4 py-3 border-b border-zinc-800 text-sm font-semibold text-white">${title}</div>
-        <table class="w-full"><thead class="bg-[#09090b] text-[11px] text-zinc-500 uppercase"><tr><th class="px-4 py-2 text-left">${keyLabel}</th><th class="px-4 py-2 text-right">Ile</th></tr></thead>
+        <table class="w-full"><thead class="bg-[#09090b] text-[11px] text-zinc-500 uppercase"><tr><th class="px-4 py-2 text-left">${keyLabel}</th><th class="px-4 py-2 text-right">Ile</th>${blockReason ? '<th></th>' : ''}</tr></thead>
         <tbody class="divide-y divide-zinc-800">${body}</tbody></table></div>`;
     }
 
@@ -1344,15 +1699,15 @@
         renderTraffic(h.timeline);
         renderStatusBar(h.statuses);
         document.getElementById('topTables').innerHTML = [
-          topTable('Najaktywniejsze adresy IP', h.top_ips, 'Adres IP', 'Brak ruchu.'),
+          topTable('Najaktywniejsze adresy IP', h.top_ips, 'Adres IP', 'Brak ruchu.', true, 'duzy ruch WWW'),
           topTable('Najczęściej odwiedzane adresy', h.top_paths, 'Ścieżka', 'Brak ruchu.'),
           topTable('Nie znaleziono (404)', h.top_404, 'Ścieżka', 'Brak błędów 404.'),
-          topTable('Skanujący stronę', h.scanners, 'Adres IP', 'Nie wykryto skanowania.'),
-          topTable('Ataki na SSH — adresy IP', d.ssh.top_ips, 'Adres IP', 'Brak nieudanych logowań SSH.'),
+          topTable('Skanujący stronę', h.scanners, 'Adres IP', 'Nie wykryto skanowania.', true, 'skanowanie strony'),
+          topTable('Ataki na SSH — adresy IP', d.ssh.top_ips, 'Adres IP', 'Brak nieudanych logowań SSH.', true, 'atak na SSH'),
           topTable('Ataki na SSH — próbowane loginy', d.ssh.top_users, 'Login', 'Brak.'),
           topTable('Firewall — blokowane IP', d.firewall.top_ips, 'Adres IP', 'Brak blokad (albo logowanie UFW wyłączone).'),
           topTable('Firewall — blokowane porty', d.firewall.top_ports, 'Port', 'Brak.'),
-          topTable('Nieudane logowania do panelu', d.panel.top_ips, 'Adres IP', 'Brak.'),
+          topTable('Nieudane logowania do panelu', d.panel.top_ips, 'Adres IP', 'Brak.', true, 'atak na panel'),
           topTable('Najczęstsze przeglądarki / boty', h.top_user_agents, 'User-Agent', 'Brak.', false),
         ].join('');
       } catch (err) {

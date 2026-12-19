@@ -4,9 +4,10 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
 from app.auth import SessionAuthMiddleware
+from app import backups as backups_core
 from app import monitoring as monitoring_core
 from app.cli import ensure_wrapper
-from app.routers import containers, databases, dns, domains, email, files, monitoring, server, users
+from app.routers import backups, containers, databases, dns, domains, email, files, firewall, monitoring, server, users
 
 app = FastAPI(title="VPS Panel", version="0.1.0")
 
@@ -23,12 +24,15 @@ app.include_router(server.router)
 app.include_router(containers.router)
 app.include_router(files.router)
 app.include_router(monitoring.router)
+app.include_router(firewall.router)
+app.include_router(backups.router)
 
 
 @app.on_event("startup")
 def _start_background_jobs():
     ensure_wrapper()
     monitoring_core.start_alert_checker()
+    backups_core.start_scheduler()
 
 
 @app.get("/login", response_class=HTMLResponse)

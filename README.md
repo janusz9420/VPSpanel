@@ -6,6 +6,7 @@ Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
 - **Strony i Domeny**: izolowane konta hostingowe per domena, Full Autopilot (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) oraz automatyczny **SSL (Let's Encrypt)**.
 - **Bazy danych & App Store**: instalacja i zarządzanie **MySQL, MariaDB, PostgreSQL, Supabase (Self-Hosted), Redis, MongoDB**.
 - **Strefy DNS, Poczta i FTP**: rekordy DNS w **Bind9**, skrzynki w **Postfix** oraz konta **FTP** przypisane do konkretnej domeny.
+- **App Store**: bazy danych oraz Node.js 20 LTS + PM2 jednym kliknięciem.
 - **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron** i **UFW**.
 - **Usługi**: osobna zakładka do uruchamiania, zatrzymywania, restartu i autostartu usług `systemd` (nginx, bazy danych, postfix, bind9, docker, ssh, cron, ufw) z ich rzeczywistym statusem.
 
@@ -43,6 +44,12 @@ Zakładka **Logi i Monitoring**:
 - **Powiadomienia o atakach**: e-mail po przekroczeniu progów (np. 5 nieudanych logowań do panelu w 15 min). Działa przez lokalnego Postfixa albo dowolny serwer SMTP (np. Gmail z hasłem aplikacji). Przycisk „Wyślij testowy e-mail” sprawdza konfigurację.
 
 > Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
+
+## Firewall
+Zakładka **Firewall** pokazuje reguły UFW i otwarte porty jako tabele z akcjami: dodawanie i usuwanie reguł, otwieranie i blokowanie portów, blokowanie adresów IP (także jednym kliknięciem ze statystyk ataków), włączanie zapory. Panel nie pozwala odciąć sobie dostępu: porty 22 (SSH) i 8080 (panel) są chronione, a przy włączaniu zapory otwierane automatycznie.
+
+## Automatyczne kopie zapasowe
+Zakładka **Kopie zapasowe**: harmonogramy (co godzinę / codziennie / co tydzień / co miesiąc) z wybranymi folderami i opcjonalnie wszystkimi bazami MySQL/MariaDB i PostgreSQL. Panel trzyma tylko N ostatnich kopii, pozwala uruchomić kopię od ręki, pobrać i usunąć archiwum. Archiwa: `/var/backups/linux-panel/`. Harmonogram działa, gdy działa usługa panelu.
 
 ## Aktualizacja panelu (Auto-Update)
 Po instalacji każdą nową wersję z GitHuba możesz wgrać **bezpośrednio z poziomu panelu**:
