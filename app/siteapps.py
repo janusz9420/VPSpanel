@@ -30,6 +30,9 @@ APPS: Dict[str, dict] = {
     "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
     "magento": {"name": "Magento", "kind": "Sklep", "desc": "Rozbudowany sklep dla większych firm. Wymaga min. 4 GB RAM — panel sam doinstaluje OpenSearch i Composer. Instalacja trwa 10–20 minut."},
     "moodle": {"name": "Moodle", "kind": "E-learning", "desc": "Platforma kursów online: lekcje, testy, oceny, uczniowie. Pliki kursów trzymane poza folderem strony."},
+    "nextcloud": {"name": "Nextcloud", "kind": "Chmura na pliki", "desc": "Własny „Dysk Google”: pliki, zdjęcia, kalendarz i kontakty, aplikacje na telefon i komputer. Pliki trzymane poza folderem strony."},
+    "mediawiki": {"name": "MediaWiki", "kind": "Baza wiedzy", "desc": "Silnik Wikipedii — firmowa baza wiedzy, instrukcje, dokumentacja. Instalowana po polsku, z gotowym kontem administratora."},
+    "matomo": {"name": "Matomo", "kind": "Statystyki", "desc": "Statystyki odwiedzin stron (jak Google Analytics), dane zostają na Twoim serwerze. Kod śledzący wklejasz na inne strony."},
     "joomla": {"name": "Joomla", "kind": "Strona / CMS", "desc": "System stron z rozbudowanym panelem i rozszerzeniami."},
 }
 
@@ -289,6 +292,10 @@ def _unpack_app(app: str, root: Path, notes: List[str]) -> None:
                 if not r.ok:
                     raise RuntimeError(cmd_error(r, "Rozpakowywanie WooCommerce"))
                 notes.append("Po kreatorze WordPressa włącz wtyczkę WooCommerce: Wtyczki → WooCommerce → Włącz.")
+        elif app == "matomo":
+            from app import moreapps
+            moreapps.unpack_matomo(tmp, unpacked, _download, _move_contents)
+            notes.append("W kreatorze Matomo dodasz pierwszą stronę do śledzenia; potem wklej wygenerowany kod śledzący na tę stronę.")
         elif app == "joomla":
             _download(_github_asset("joomla/joomla-cms", r"Full_Package\.tar\.gz$"), tmp / "j.tar.gz")
             r = run_cmd(["tar", "-xzf", str(tmp / "j.tar.gz"), "-C", str(unpacked)], timeout=300)
@@ -342,6 +349,11 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         from app.routers import appstore, domains
         app_admin = magento.install(domain, root, db, admin_email or f"admin@{domain}", notes,
                                     domains.NGINX_AVAILABLE / domain, appstore._php_sock())
+    elif app in ("nextcloud", "mediawiki"):
+        from app import moreapps
+        from app.routers import appstore, domains
+        installer = moreapps.install_nextcloud if app == "nextcloud" else moreapps.install_mediawiki
+        app_admin = installer(domain, root, db, admin_email, notes, domains.NGINX_AVAILABLE / domain, appstore._php_sock())
     elif app == "moodle":
         from app import moodle
         from app.routers import appstore, domains
@@ -349,12 +361,20 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
                                    domains.NGINX_AVAILABLE / domain, appstore._php_sock())
     else:
         _unpack_app(app, root, notes)
+        if app == "matomo":
+            from app import moreapps
+            from app.routers import appstore, domains
+            moreapps.secure_matomo(domains.NGINX_AVAILABLE / domain, appstore._php_sock())
 
     if app in ("wordpress", "woocommerce"):
         _wp_config(root, db)
         wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
     elif app == "magento":
         wizard = "Sklep jest gotowy. Panel administracyjny sklepu: adres, login i hasło poniżej."
+    elif app == "nextcloud":
+        wizard = "Nextcloud jest gotowy. Zaloguj się jako administrator danymi poniżej i dodaj konta użytkowników."
+    elif app == "mediawiki":
+        wizard = f"MediaWiki {app_admin.get('version', '')} jest gotowa. Zaloguj się jako administrator danymi poniżej."
     elif app == "moodle":
         wizard = f"Moodle {app_admin.get('version', '')} jest gotowy. Zaloguj się jako administrator danymi poniżej i dodaj pierwszy kurs."
     else:
@@ -374,6 +394,7 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
                 record[extra] = app_admin.pop(extra)
         record["app_admin"] = app_admin
     _save_site(domain, record)
+    forget_usage(domain)  # again: a status poll during the install may have cached usage without the data folder
     return record
 
 

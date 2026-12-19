@@ -37,6 +37,7 @@ def list_apps():
 @router.get("/{domain}")
 def site_info(domain: str, request: Request):
     domain = _domain(request, domain)
+    job = siteapps.job(domain)  # read before the record: a job finishing in between must not hide the new app
     rec = siteapps.load_sites().get(domain)
     root = siteapps.site_dir(domains.NGINX_AVAILABLE, domain, rec)
     db = (rec or {}).get("db") or {}
@@ -64,7 +65,7 @@ def site_info(domain: str, request: Request):
         "site": rec or {},
         "limits": (rec or {}).get("limits") or {},
         "quota": (rec or {}).get("quota") or {},
-        "job": siteapps.job(domain),
+        "job": job,
     }
 
 
