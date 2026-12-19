@@ -110,7 +110,7 @@ def get_stats():
         load1, _, _ = os.getloadavg()
         cpu_pct = min(100, round((load1 / cpu_count) * 100))
         load_str = f"{load1:.2f}"
-    except OSError:
+    except (OSError, AttributeError):
         cpu_pct = 0
         load_str = "0.00"
 
@@ -147,3 +147,45 @@ def get_stats():
         "disk_percent": disk_pct,
         "load_avg": load_str,
     }
+
+
+@router.get("/updates")
+def check_updates():
+    tools = {
+        "nginx": ["nginx", "-v"],
+        "php": ["php", "-v"],
+        "nodejs": ["node", "-v"],
+        "mysql": ["mysql", "--version"],
+        "postgresql": ["psql", "--version"],
+        "redis": ["redis-server", "--version"],
+        "docker": ["docker", "--version"],
+    }
+    versions = {}
+    for name, cmd in tools.items():
+        res = run_cmd(cmd)
+        out = (res.stdout or res.stderr).splitlines()[0] if (res.stdout or res.stderr) else "Nie zainstalowano"
+        versions[name] = out if res.returncode != 127 else "Nie zainstalowano"
+
+    up_res = run_cmd(["apt", "list", "--upgradable"])
+    upgradable = [
+        line for line in (up_res.stdout or "").splitlines()
+        if "/" in line and "Listing..." not in line
+    ]
+    return {"versions": versions, "upgradable": upgradable[:30]}
+
+
+class UpgradeRequest(BaseModel):
+    package: str = "all"
+
+
+@router.post("/updates/upgrade")
+def run_upgrade(payload: UpgradeRequest):
+    run_cmd(["apt-get", "update", "-y"])
+    if payload.package == "all":
+        res = run_cmd(["apt-get", "upgrade", "-y"], timeout=300)
+    else:
+        pkg = payload.package.strip()
+        res = run_cmd(["apt-get", "install", "--only-upgrade", "-y", pkg], timeout=300)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr)
+    return {"status": "updated", "package": payload.package}

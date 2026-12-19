@@ -315,6 +315,20 @@
             <tbody id="servicesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
+            <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
+            <div class="flex gap-2">
+              <button onclick="loadUpdates()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Sprawdź aktualizacje</button>
+              <button onclick="upgradePkg('all')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white">Aktualizuj wszystko</button>
+            </div>
+          </div>
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3">Komponent</th><th class="px-6 py-3">Zainstalowana wersja</th><th class="px-6 py-3 text-right">Akcja</th></tr></thead>
+            <tbody id="updatesTableBody" class="divide-y divide-zinc-800"></tbody>
+          </table>
+        </div>
       </div>
     </main>
   </div>
@@ -460,7 +474,7 @@
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
       if (view === 'logs') loadLogs();
-      if (view === 'system') loadServicesTable();
+      if (view === 'system') { loadServicesTable(); loadUpdates(); }
     }
 
     function openDomain(domain) {
@@ -485,7 +499,9 @@
     async function loadStats() {
       try {
         const res = await fetch('/api/server/stats');
+        if (!res.ok) return;
         const s = await res.json();
+        if (s.cpu_percent === undefined) return;
         document.getElementById('statCpu').textContent = `${s.cpu_percent}%`;
         document.getElementById('statCpuBadge').textContent = `${s.cpu_percent}%`;
         document.getElementById('statCpuSub').textContent = `${s.cpu_count} vCPU`;
@@ -743,6 +759,30 @@
         const data = await res.json();
         document.getElementById('logsPreview').textContent = data.content || 'Brak logów.';
       } catch (_) {}
+    }
+
+    async function loadUpdates() {
+      const tbody = document.getElementById('updatesTableBody');
+      try {
+        const res = await fetch('/api/server/updates');
+        const data = await res.json();
+        tbody.innerHTML = Object.entries(data.versions || {}).map(([k, v]) => `
+          <tr class="hover:bg-zinc-900/50">
+            <td class="px-6 py-3 font-medium text-white">${k}</td>
+            <td class="px-6 py-3 text-xs text-zinc-400">${v}</td>
+            <td class="px-6 py-3 text-right"><button onclick="upgradePkg('${k}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj</button></td>
+          </tr>
+        `).join('');
+      } catch (_) {}
+    }
+
+    async function upgradePkg(pkg) {
+      try {
+        showAlert(`Aktualizowanie: ${pkg}...`);
+        await api('/api/server/updates/upgrade', { package: pkg });
+        showAlert(`Zaktualizowano: ${pkg}!`);
+        loadUpdates();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     function toggleTheme() {
