@@ -139,3 +139,27 @@ def create_database(payload: DatabaseCreate, request: Request):
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res, f"Tworzenie bazy ({engine})"))
     return {"status": "created", "engine": engine, "database": db_name, "user": username}
+
+
+class MongoQuery(BaseModel):
+    db_name: str = "admin"
+    js_query: str = "db.getCollectionNames()"
+
+
+@router.get("/mongodb/browse")
+def mongo_browse():
+    js = "JSON.stringify(db.adminCommand('listDatabases').databases.map(d => d.name))"
+    res = run_cmd(["mongosh", "--quiet", "--eval", js])
+    if not res.ok:
+        return {"databases": [], "error": res.stderr or "MongoDB nie odpowiada."}
+    return {"raw": res.stdout}
+
+
+@router.post("/mongodb/query")
+def mongo_query(payload: MongoQuery):
+    db_n = validate_identifier(payload.db_name) if payload.db_name else "admin"
+    js = f"EJSON.stringify({payload.js_query})"
+    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    return {"result": res.stdout}

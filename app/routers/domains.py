@@ -124,9 +124,13 @@ def add_domain(payload: DomainCreate):
         try_files $uri $uri/ =404;
     }"""
 
+    is_real_domain = "." in domain
+    listen_port = 80 if is_real_domain else (8100 + (abs(hash(domain)) % 800))
+    server_name_line = f"{domain} www.{domain}" if is_real_domain else "_"
+
     config = f"""server {{
-    listen 80;
-    server_name {domain} www.{domain};
+    listen {listen_port};
+    server_name {server_name_line};
     root {root};
     index index.html index.htm index.php;
 
@@ -148,21 +152,27 @@ def add_domain(payload: DomainCreate):
         raise HTTPException(status_code=500, detail=cmd_error(res, "Test konfiguracji nginx nie przeszedł"))
 
     reload_res = run_cmd(["systemctl", "reload", "nginx"])
-    ssl_res = run_cmd([
-        "certbot", "--nginx",
-        "-d", domain,
-        "--non-interactive",
-        "--agree-tos",
-        "-m", f"admin@{domain}",
-    ])
+    if is_real_domain:
+        ssl_res = run_cmd([
+            "certbot", "--nginx",
+            "-d", domain,
+            "--non-interactive",
+            "--agree-tos",
+            "-m", f"admin@{domain}",
+        ])
+        ssl_status = "issued" if ssl_res.ok else "pending (check DNS)"
+    else:
+        run_cmd(["ufw", "allow", f"{listen_port}/tcp"])
+        ssl_status = f"brak domeny (port {listen_port})"
     return {
         "status": "created",
         "domain": domain,
         "user": site_user,
         "root": root,
         "runtime": payload.runtime,
+        "port": listen_port,
         "reloaded": reload_res.ok,
-        "ssl": "issued" if ssl_res.ok else "pending (check DNS)",
+        "ssl": ssl_status,
     }
 
 

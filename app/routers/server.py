@@ -190,7 +190,9 @@ def check_updates():
         "php": {"cmd": ["php", "-v"], "pkg": "php"},
         "nodejs": {"cmd": ["node", "-v"], "pkg": "nodejs"},
         "mysql": {"cmd": ["mysql", "--version"], "pkg": "mysql-server"},
+        "mariadb": {"cmd": ["mariadb", "--version"], "pkg": "mariadb-server"},
         "postgresql": {"cmd": ["psql", "--version"], "pkg": "postgresql"},
+        "mongodb": {"cmd": ["mongod", "--version"], "pkg": "mongodb-org"},
         "redis": {"cmd": ["redis-server", "--version"], "pkg": "redis-server"},
         "docker": {"cmd": ["docker", "--version"], "pkg": "docker.io"},
     }

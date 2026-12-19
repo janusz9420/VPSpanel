@@ -270,9 +270,17 @@ def _setup_adminer() -> list:
     if not Path("/run/php").exists() or not list(Path("/run/php").glob("php*-fpm.sock")):
         _apt(["php-fpm", "php-mysql", "php-pgsql"])
     ADMINER_DIR.mkdir(parents=True, exist_ok=True)
-    res = run_cmd(["curl", "-fsSL", "-o", str(ADMINER_DIR / "index.php"), "https://www.adminer.org/latest.php"], timeout=120)
+    res = run_cmd(["curl", "-fsSL", "-o", str(ADMINER_DIR / "adminer-core.php"), "https://www.adminer.org/latest.php"], timeout=120)
     if not res.ok:
         raise RuntimeError(cmd_error(res, "Pobieranie Adminera"))
+    (ADMINER_DIR / "index.php").write_text(
+        "<?php\n"
+        "ob_start(function($html) {\n"
+        "    return preg_replace('#<option value=\"(?:sqlite|sqlite2|mssql|oracle|firebird|simpledb|mongo)\"[^>]*>.*?</option>#i', '', $html);\n"
+        "});\n"
+        "include __DIR__ . '/adminer-core.php';\n",
+        encoding="utf-8",
+    )
     cert, key = PANEL_CERT_DIR / "cert.pem", PANEL_CERT_DIR / "key.pem"
     site = ADMINER_SITE
     site.parent.mkdir(parents=True, exist_ok=True)

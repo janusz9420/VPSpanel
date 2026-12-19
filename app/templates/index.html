@@ -133,19 +133,19 @@
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
             <div><div class="text-xs text-zinc-400">CPU</div><div id="statCpu" class="text-2xl font-bold text-white mt-1">--%</div><div id="statCpuSub" class="text-[11px] text-zinc-500 mt-0.5">-- vCPU</div></div>
-            <div id="statCpuBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">--%</div>
+            <div id="statCpuRing" class="w-12 h-12 rounded-full p-1 flex items-center justify-center" style="background: conic-gradient(#10b981 0%, #27272a 0)"><div id="statCpuBadge" class="w-full h-full rounded-full bg-[#111113] flex items-center justify-center text-xs text-emerald-500 font-semibold">--%</div></div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
             <div><div class="text-xs text-zinc-400">Pamięć RAM</div><div id="statRam" class="text-2xl font-bold text-white mt-1">--%</div><div id="statRamSub" class="text-[11px] text-zinc-500 mt-0.5">-- / -- GB</div></div>
-            <div id="statRamBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">--%</div>
+            <div id="statRamRing" class="w-12 h-12 rounded-full p-1 flex items-center justify-center" style="background: conic-gradient(#10b981 0%, #27272a 0)"><div id="statRamBadge" class="w-full h-full rounded-full bg-[#111113] flex items-center justify-center text-xs text-emerald-500 font-semibold">--%</div></div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
             <div><div class="text-xs text-zinc-400">Dysk</div><div id="statDisk" class="text-2xl font-bold text-white mt-1">--%</div><div id="statDiskSub" class="text-[11px] text-zinc-500 mt-0.5">-- / -- GB</div></div>
-            <div id="statDiskBadge" class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-zinc-200 flex items-center justify-center text-xs text-zinc-100 font-semibold">--%</div>
+            <div id="statDiskRing" class="w-12 h-12 rounded-full p-1 flex items-center justify-center" style="background: conic-gradient(#10b981 0%, #27272a 0)"><div id="statDiskBadge" class="w-full h-full rounded-full bg-[#111113] flex items-center justify-center text-xs text-emerald-500 font-semibold">--%</div></div>
           </div>
           <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex items-center justify-between">
-            <div><div class="text-xs text-zinc-400">Load Avg</div><div id="statLoad" class="text-2xl font-bold text-white mt-1">--</div><div class="text-[11px] text-emerald-400 mt-0.5">Live</div></div>
-            <div class="w-12 h-12 rounded-full border-4 border-zinc-800 border-t-emerald-500 flex items-center justify-center text-xs text-emerald-400 font-semibold">OK</div>
+            <div><div class="text-xs text-zinc-400">Load Avg</div><div id="statLoad" class="text-2xl font-bold text-white mt-1">--</div><div class="text-[11px] text-emerald-500 mt-0.5">Live</div></div>
+            <div class="w-12 h-12 rounded-full border-4 border-emerald-500/40 flex items-center justify-center text-xs text-emerald-500 font-semibold">OK</div>
           </div>
         </div>
 
@@ -301,6 +301,19 @@
             <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Silnik bazy danych</th><th class="px-6 py-3.5">Status</th></tr></thead>
             <tbody id="enginesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
+        </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
+          <div class="flex justify-between items-center">
+            <h3 class="text-sm font-semibold text-white">MongoDB Web Explorer</h3>
+            <button onclick="browseMongo()" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Lista baz MongoDB</button>
+          </div>
+          <form onsubmit="runMongoQuery(event)" class="grid grid-cols-1 md:grid-cols-4 gap-2">
+            <input id="mongoDb" type="text" value="admin" placeholder="Baza (np. admin)" class="px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs text-white" />
+            <input id="mongoJs" type="text" value="db.getCollectionNames()" placeholder="Zapytanie (np. db.users.find().toArray())" class="md:col-span-2 px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white" />
+            <button type="submit" class="py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Wykonaj</button>
+          </form>
+          <pre id="mongoOut" translate="no" class="p-3 rounded-lg bg-[#09090b] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-60">Gotowy do zapytań MongoDB.</pre>
         </div>
       </div>
 
@@ -912,7 +925,7 @@
         domain: {
           t: 'Utwórz domenę (Full Autopilot)',
           h: `<form onsubmit="createDomain(event)" class="space-y-3">
-                <input id="newDomainInput" type="text" placeholder="np. twojadomena.pl" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="newDomainInput" type="text" placeholder="np. twojadomena.pl lub nazwa-klienta" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <select id="newDomainPreset" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
                   <option value="wordpress">WordPress + SSL</option><option value="woocommerce">Sklep WooCommerce + SSL</option><option value="prestashop">Sklep PrestaShop + SSL</option><option value="opencart">Sklep OpenCart + SSL</option><option value="joomla">Joomla + SSL</option><option value="laravel">Laravel + SSL</option><option value="nextjs">Next.js + SSL</option><option value="nodejs">Node.js + SSL</option><option value="php">Czyste PHP + SSL</option><option value="static">Pusta strona HTML + SSL</option>
                 </select>
@@ -1482,6 +1495,14 @@
       btn.className = 'dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
     }
 
+    function setRing(id, pct) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const track = document.documentElement.classList.contains('dark') ? '#27272a' : '#e4e4e7';
+      const color = pct >= 85 ? '#ef4444' : (pct >= 65 ? '#f59e0b' : '#10b981');
+      el.style.background = `conic-gradient(${color} ${pct}%, ${track} 0)`;
+    }
+
     async function loadStats() {
       try {
         const res = await fetch('/api/server/stats');
@@ -1491,16 +1512,23 @@
         document.getElementById('statCpu').textContent = `${s.cpu_percent}%`;
         document.getElementById('statCpuBadge').textContent = `${s.cpu_percent}%`;
         document.getElementById('statCpuSub').textContent = `${s.cpu_count} vCPU`;
+        setRing('statCpuRing', s.cpu_percent);
         document.getElementById('statRam').textContent = `${s.ram_percent}%`;
         document.getElementById('statRamBadge').textContent = `${s.ram_percent}%`;
         document.getElementById('statRamSub').textContent = `${s.ram_used_gb} / ${s.ram_total_gb} GB`;
+        setRing('statRamRing', s.ram_percent);
         document.getElementById('statDisk').textContent = `${s.disk_percent}%`;
         document.getElementById('statDiskBadge').textContent = `${s.disk_percent}%`;
         document.getElementById('statDiskSub').textContent = `${s.disk_used_gb} / ${s.disk_total_gb} GB`;
+        setRing('statDiskRing', s.disk_percent);
         document.getElementById('statLoad').textContent = s.load_avg;
         document.getElementById('statHost').textContent = s.hostname;
       } catch (_) {}
     }
+    setInterval(() => {
+      const ov = document.getElementById('view-overview');
+      if (ov && !ov.classList.contains('hidden')) loadStats();
+    }, 3000);
 
     function goToView(view) {
       const nav = [...document.querySelectorAll('.nav-btn')].find(b => (b.getAttribute('onclick') || '').startsWith(`showView('${view}'`));
@@ -1897,6 +1925,27 @@
         showAlert('Zainstalowano Node.js 20 LTS + PM2.');
       } catch (err) { showAlert(err.message, true); }
       finally { btn.disabled = false; btn.textContent = 'Instaluj'; }
+    }
+
+    async function browseMongo() {
+      const out = document.getElementById('mongoOut');
+      try {
+        const res = await fetch('/api/databases/mongodb/browse');
+        const data = await res.json();
+        out.textContent = data.raw || data.error || 'Brak danych';
+      } catch (_) { out.textContent = 'Błąd połączenia z MongoDB.'; }
+    }
+
+    async function runMongoQuery(e) {
+      e.preventDefault();
+      const out = document.getElementById('mongoOut');
+      try {
+        const data = await api('/api/databases/mongodb/query', {
+          db_name: document.getElementById('mongoDb').value.trim() || 'admin',
+          js_query: document.getElementById('mongoJs').value.trim(),
+        });
+        out.textContent = data.result || 'OK';
+      } catch (err) { out.textContent = err.message; }
     }
 
     async function installEngine(engine) {
@@ -2939,7 +2988,9 @@
       document.getElementById('themeBtn').textContent = isDark ? '☀️ Jasny' : '🌙 Ciemny';
     })();
 
-    document.getElementById('langBtn').textContent = i18n.lang === 'en' ? '🇵🇱 PL' : '🇬🇧 EN';
+    const FLAG_PL = '<svg class="w-4 h-3 rounded-[2px] inline-block align-middle" viewBox="0 0 16 12"><rect width="16" height="6" fill="#fff"/><rect y="6" width="16" height="6" fill="#dc2626"/></svg>';
+    const FLAG_EN = '<svg class="w-4 h-3 rounded-[2px] inline-block align-middle" viewBox="0 0 16 12"><rect width="16" height="12" fill="#012169"/><path d="M0 0L16 12M16 0L0 12" stroke="#fff" stroke-width="2"/><path d="M0 0L16 12M16 0L0 12" stroke="#C8102E" stroke-width="1"/><path d="M8 0V12M0 6H16" stroke="#fff" stroke-width="3.5"/><path d="M8 0V12M0 6H16" stroke="#C8102E" stroke-width="2"/></svg>';
+    document.getElementById('langBtn').innerHTML = i18n.lang === 'en' ? FLAG_PL : FLAG_EN;
     async function toggleLang() {
       const next = i18n.lang === 'en' ? 'pl' : 'en';
       try { await api('/api/auth/lang', { lang: next }); } catch (_) {}

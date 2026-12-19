@@ -17,7 +17,17 @@ _jobs: Dict[str, dict] = {}
 _pending: Dict[str, dict] = {}  # domain -> {"to": [...], "values": {...}} until the e-mail is sent
 _lock = threading.Lock()
 
-DB_ENGINES = {"mysql": "MySQL / MariaDB", "postgresql": "PostgreSQL", "none": "brak"}
+DB_ENGINES = {"mysql": "MySQL", "postgresql": "PostgreSQL", "mongodb": "MongoDB", "none": "brak"}
+
+
+def get_db_engines() -> Dict[str, str]:
+    mysql_label = "MariaDB" if shutil.which("mariadbd") or shutil.which("mariadb") else "MySQL"
+    return {
+        "mysql": mysql_label,
+        "postgresql": "PostgreSQL",
+        "mongodb": "MongoDB",
+        "none": "brak",
+    }
 APP_LABELS = {"static": "Pusta strona HTML", "php": "Czyste PHP", **{k: v["name"] for k, v in siteapps.APPS.items()}}
 
 
@@ -104,6 +114,15 @@ def run(cfg: dict) -> None:
             if cfg["db_engine"] == "postgresql":
                 siteapps._ensure_postgres(notes)
                 db = siteapps.create_pg_db(domain, f"{username}_")
+            elif cfg["db_engine"] == "mongodb":
+                from app.routers import databases as db_router
+                db_name = f"{username}_db"[:32]
+                db_user = f"{username}_u"[:32]
+                db_pass = siteapps.gen_password(16)
+                db_router.create_database(db_router.DatabaseCreate(
+                    engine="mongodb", db_name=db_name, username=db_user, password=db_pass
+                ))
+                db = {"engine": "mongodb", "host": "localhost", "name": db_name, "user": db_user, "password": db_pass}
             else:
                 siteapps._ensure_mysql(notes)
                 db = siteapps._create_db(domain, f"{username}_", "db")
@@ -119,7 +138,8 @@ def run(cfg: dict) -> None:
             _step(domain, "Konto FTP")
             if not appstore.is_installed("vsftpd"):
                 appstore.install("vsftpd")
-            ftp_user = f"{username}_ftp"[:32]
+            slug = domain.replace(".", "_").replace("-", "_")[:16]
+            ftp_user = f"{username}_ftp"[:32] if cfg["new_user"] else f"{username}_{slug}"[:32]
             ftp_pass = siteapps.gen_password(16)
             domains.create_ftp_user(domain, ftp_user, ftp_pass, str(root))
             siteapps.update_site(domain, {"ftp_user": ftp_user})

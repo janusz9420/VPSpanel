@@ -93,7 +93,7 @@ def defaults(request: Request, domain: str = ""):
     users = [{"username": u, "email": d.get("email", ""), "role": d["role"]} for u, d in sorted(load_users().items()) if d["role"] == "user"]
     return {"username": suggestion, "users": users, "disk": provision.disk_free(),
             "apps": [{"id": k, "name": v} for k, v in provision.APP_LABELS.items()],
-            "db_engines": provision.DB_ENGINES, "base_domain": hosting.base_domain(),
+            "db_engines": provision.get_db_engines(), "base_domain": hosting.base_domain(),
             "no_db_apps": [k for k, v in siteapps.APPS.items() if not v.get("db", True)]}
 
 

@@ -6,6 +6,7 @@ from typing import List, Optional
 
 
 DOMAIN_RE = re.compile(r"^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$")
+SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9-]{0,30}[a-zA-Z0-9]?$")
 NAME_RE = re.compile(r"^[a-zA-Z0-9_]{1,32}$")
 SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$")
@@ -21,8 +22,8 @@ class CommandResult:
 
 def validate_domain(domain: str) -> str:
     domain = domain.strip().lower()
-    if not DOMAIN_RE.match(domain):
-        raise ValueError(f"Invalid domain name: {domain}")
+    if not (DOMAIN_RE.match(domain) or SLUG_RE.match(domain)):
+        raise ValueError(f"Invalid domain or site name: {domain}")
     return domain
 
 
