@@ -37,8 +37,8 @@ def list_apps():
 @router.get("/{domain}")
 def site_info(domain: str, request: Request):
     domain = _domain(request, domain)
-    root = siteapps.site_root(domains.NGINX_AVAILABLE, domain)
     rec = siteapps.load_sites().get(domain)
+    root = siteapps.site_dir(domains.NGINX_AVAILABLE, domain, rec)
     db = (rec or {}).get("db") or {}
     db_names = [("pg:" if db.get("engine") == "postgresql" else "") + db["name"]] if db.get("name") else []
     me = current_user(request)
@@ -59,7 +59,7 @@ def site_info(domain: str, request: Request):
         "domain": domain,
         "root": str(root) if root else "",
         "php": siteapps.site_is_php(domains.NGINX_AVAILABLE, domain),
-        "usage": siteapps.usage(domain, root, db_names),
+        "usage": siteapps.usage(domain, root, db_names, [rec["data_dir"]] if rec and rec.get("data_dir") else None),
         "app": rec if rec and rec.get("app") else None,
         "site": rec or {},
         "limits": (rec or {}).get("limits") or {},

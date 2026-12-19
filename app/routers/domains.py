@@ -50,6 +50,8 @@ def delete_domain(domain: str, request: Request):
     from app import quotas, siteapps
     site = siteapps.load_sites().get(domain) or {}
     quotas.set_ftp_block(site.get("ftp_user", ""), False)
+    if site.get("cron_file"):
+        Path(site["cron_file"]).unlink(missing_ok=True)
     siteapps.remove_site(domain)
     return {"status": "deleted", "domain": domain}
 

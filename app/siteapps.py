@@ -29,6 +29,7 @@ APPS: Dict[str, dict] = {
     "prestashop": {"name": "PrestaShop", "kind": "Sklep", "desc": "Popularny sklep internetowy, dużo modułów i polskich integracji."},
     "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
     "magento": {"name": "Magento", "kind": "Sklep", "desc": "Rozbudowany sklep dla większych firm. Wymaga min. 4 GB RAM — panel sam doinstaluje OpenSearch i Composer. Instalacja trwa 10–20 minut."},
+    "moodle": {"name": "Moodle", "kind": "E-learning", "desc": "Platforma kursów online: lekcje, testy, oceny, uczniowie. Pliki kursów trzymane poza folderem strony."},
     "joomla": {"name": "Joomla", "kind": "Strona / CMS", "desc": "System stron z rozbudowanym panelem i rozszerzeniami."},
 }
 
@@ -127,13 +128,22 @@ def _db_sizes(names: List[str]) -> Dict[str, int]:
     return out
 
 
-def usage(domain: str, root: Optional[Path], db_names: List[str]) -> dict:
+def site_dir(nginx_available: Path, domain: str, rec: Optional[dict] = None) -> Optional[Path]:
+    """The site's own folder. Apps like Magento point nginx at a subfolder (pub/), so the
+    folder recorded at install time wins over the nginx root."""
+    rec = rec if rec is not None else load_sites().get(domain, {})
+    if rec and rec.get("root"):
+        return Path(rec["root"])
+    return site_root(nginx_available, domain)
+
+
+def usage(domain: str, root: Optional[Path], db_names: List[str], extra_dirs: Optional[List[str]] = None) -> dict:
     """Disk usage of a site; cached for 2 minutes because du can be slow."""
     key = domain
     cached = _du_cache.get(key)
     if cached and time.time() - cached[0] < 120:
         return cached[1]
-    files = _dir_size(root) if root else 0
+    files = (_dir_size(root) if root else 0) + sum(_dir_size(Path(d)) for d in (extra_dirs or []))
     mail = _dir_size(Path(f"/var/mail/vhosts/{domain}"))
     dbs = _db_sizes([n for n in db_names if not n.startswith("pg:")])
     dbs.update(_pg_sizes([n[3:] for n in db_names if n.startswith("pg:")]))
@@ -332,6 +342,11 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         from app.routers import appstore, domains
         app_admin = magento.install(domain, root, db, admin_email or f"admin@{domain}", notes,
                                     domains.NGINX_AVAILABLE / domain, appstore._php_sock())
+    elif app == "moodle":
+        from app import moodle
+        from app.routers import appstore, domains
+        app_admin = moodle.install(domain, root, db, admin_email or f"admin@{domain}", notes,
+                                   domains.NGINX_AVAILABLE / domain, appstore._php_sock())
     else:
         _unpack_app(app, root, notes)
 
@@ -340,6 +355,8 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
     elif app == "magento":
         wizard = "Sklep jest gotowy. Panel administracyjny sklepu: adres, login i hasło poniżej."
+    elif app == "moodle":
+        wizard = f"Moodle {app_admin.get('version', '')} jest gotowy. Zaloguj się jako administrator danymi poniżej i dodaj pierwszy kurs."
     else:
         wizard = "Otwórz stronę i przejdź kreator instalacji — w kroku z bazą danych wpisz dane z tej karty."
 
@@ -352,6 +369,9 @@ def install(app: str, domain: str, root: Path, prefix: str, admin_email: str = "
         "root": str(root), "db": db, "wizard": wizard, "notes": notes,
     }
     if app_admin:
+        for extra in ("data_dir", "cron_file", "version"):
+            if extra in app_admin:
+                record[extra] = app_admin.pop(extra)
         record["app_admin"] = app_admin
     _save_site(domain, record)
     return record

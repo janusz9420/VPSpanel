@@ -85,11 +85,11 @@ def check_site(domain: str, site: dict, notify: bool = True) -> Optional[dict]:
     limits = site.get("limits") or {}
     if not limits:
         return None
-    root = siteapps.site_root(domains.NGINX_AVAILABLE, domain)
+    root = siteapps.site_dir(domains.NGINX_AVAILABLE, domain, site)
     db = site.get("db") or {}
     db_names = [("pg:" if db.get("engine") == "postgresql" else "") + db["name"]] if db.get("name") else []
     siteapps.forget_usage(domain)
-    u = siteapps.usage(domain, root, db_names)
+    u = siteapps.usage(domain, root, db_names, [site["data_dir"]] if site.get("data_dir") else None)
     quota = dict(site.get("quota") or {})
     result = {"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     checks = [("disk", "pliki strony i poczta", u["files"] + u["mail"], limits.get("disk_mb", 0)),
