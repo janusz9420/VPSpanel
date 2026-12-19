@@ -8,20 +8,18 @@ Lekki panel zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**.
 - **Strefy DNS, Poczta i FTP**: rekordy DNS w **Bind9**, skrzynki w **Postfix** oraz konta **FTP** przypisane do konkretnej domeny.
 - **Kontenery, Pliki, Logi i System**: zarządzanie **Docker / Docker Compose**, menedżer plików, podgląd logów, kopie zapasowe `.tar.gz`, **Cron**, **UFW** i usługi `systemd`.
 
-## Instalacja na serwerze Linux (Ubuntu / Debian)
-Sklonuj repo i zainstaluj za pomocą komendy:
-```bash
-git clone https://github.com/janusz9420/VPSpanel.git && cd VPSpanel && chmod +x install.sh && ./install.sh
-```
-lub
-
-Skopiuj folder `linux-panel` na swój serwer (np. przez `scp` lub `git`) i uruchom jako `root`:
+## Szybka instalacja (1 linia)
+Uruchom na swoim serwerze Ubuntu / Debian jako `root` (lub z `sudo`):
 
 ```bash
-cd linux-panel
-chmod +x install.sh
-sudo ./install.sh
+git clone https://github.com/janusz9420/VPSpanel.git && cd VPSpanel && chmod +x install.sh && sudo ./install.sh
 ```
 
-Instalator automatycznie skonfiguruje zależności, przeniesie panel do `/opt/vps-panel` i uruchomi usługę `vps-panel` w `systemd`.
-Panel będzie dostępny pod adresem `http://<IP-TWOJEGO-SERWERA>:8080`.
+Po zakończeniu skrypt wyświetli dokładny adres (`http://<IP-TWOJEGO-SERWERA>:8080`) i uruchomi panel jako usługę `vps-panel` w `systemd`.
+
+## Otwarcie portu w zaporze (UFW)
+Jeśli port `8080` jest zablokowany przez zaporę:
+
+```bash
+sudo ufw allow 8080/tcp && sudo ufw reload
+```

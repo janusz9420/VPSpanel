@@ -6,7 +6,7 @@ After=network.target
 Type=simple
 User=root
 WorkingDirectory=/opt/vps-panel
-ExecStart=/opt/vps-panel/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080
+ExecStart=/opt/vps-panel/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8080 --ssl-keyfile /opt/vps-panel/certs/key.pem --ssl-certfile /opt/vps-panel/certs/cert.pem
 Restart=always
 RestartSec=3
 
