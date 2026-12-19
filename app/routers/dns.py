@@ -1,8 +1,9 @@
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import run_cmd, validate_domain
+from app.users import require_domain
 
 router = APIRouter(prefix="/api/dns", tags=["dns"])
 
@@ -19,11 +20,12 @@ class DNSRecordCreate(BaseModel):
 
 
 @router.get("/{domain}")
-def list_records(domain: str):
+def list_records(domain: str, request: Request):
     try:
         domain = validate_domain(domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
 
     zone_file = BIND_ZONES_DIR / f"db.{domain}"
     if not zone_file.exists():
@@ -32,11 +34,12 @@ def list_records(domain: str):
 
 
 @router.post("")
-def add_record(payload: DNSRecordCreate):
+def add_record(payload: DNSRecordCreate, request: Request):
     try:
         domain = validate_domain(payload.domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
 
     rtype = payload.record_type.strip().upper()
     if rtype not in ALLOWED_TYPES:
@@ -46,6 +49,10 @@ def add_record(payload: DNSRecordCreate):
     value = payload.value.strip()
     if not value:
         raise HTTPException(status_code=400, detail="Record value cannot be empty")
+    if any(c in name + value for c in "\r\n;") or " " in name:
+        raise HTTPException(status_code=400, detail="Name/value must not contain newlines or ';'")
+    if not (60 <= payload.ttl <= 604800):
+        raise HTTPException(status_code=400, detail="TTL must be between 60 and 604800")
 
     BIND_ZONES_DIR.mkdir(parents=True, exist_ok=True)
     zone_file = BIND_ZONES_DIR / f"db.{domain}"

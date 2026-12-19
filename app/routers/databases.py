@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import run_cmd, validate_identifier
+from app.users import require_own_prefix
 
 router = APIRouter(prefix="/api/databases", tags=["databases"])
 
@@ -70,20 +71,26 @@ def install_engine(payload: EngineInstall):
 
 
 @router.post("/create")
-def create_database(payload: DatabaseCreate):
+def create_database(payload: DatabaseCreate, request: Request):
     engine = payload.engine.strip().lower()
     try:
         db_name = validate_identifier(payload.db_name)
         username = validate_identifier(payload.username)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_own_prefix(request, db_name, username)
 
+    if not payload.password or any(c in payload.password for c in "\r\n\x00"):
+        raise HTTPException(status_code=400, detail="Password must not be empty or contain newlines")
     password = payload.password.replace("'", "''")
+    # MySQL/MariaDB and JS treat backslash as an escape character too.
+    mysql_password = payload.password.replace("\\", "\\\\").replace("'", "\\'")
+    js_password = mysql_password
 
     if engine in ("mysql", "mariadb"):
         sql = (
             f"CREATE DATABASE IF NOT EXISTS `{db_name}`; "
-            f"CREATE USER IF NOT EXISTS '{username}'@'localhost' IDENTIFIED BY '{password}'; "
+            f"CREATE USER IF NOT EXISTS '{username}'@'localhost' IDENTIFIED BY '{mysql_password}'; "
             f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{username}'@'localhost'; "
             f"FLUSH PRIVILEGES;"
         )
@@ -100,7 +107,7 @@ def create_database(payload: DatabaseCreate):
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=res.stderr or res_user.stderr)
     elif engine == "mongodb":
-        js = f"db.getSiblingDB('{db_name}').createUser({{user: '{username}', pwd: '{password}', roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
+        js = f"db.getSiblingDB('{db_name}').createUser({{user: '{username}', pwd: '{js_password}', roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
         res = run_cmd(["mongosh", "--eval", js])
     elif engine == "supabase":
         res_user = run_cmd([

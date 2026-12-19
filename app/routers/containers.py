@@ -2,7 +2,11 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.system import run_cmd
+import re
+
+from app.system import run_cmd, validate_safe_name
+
+CONTAINER_ID_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$")
 
 router = APIRouter(prefix="/api/containers", tags=["containers"])
 
@@ -34,10 +38,13 @@ def list_containers():
 def container_action(payload: ContainerAction):
     if payload.action not in ("start", "stop", "restart", "rm"):
         raise HTTPException(status_code=400, detail="Invalid container action")
+    container_id = payload.container_id.strip()
+    if not CONTAINER_ID_RE.match(container_id):
+        raise HTTPException(status_code=400, detail="Invalid container id")
     cmd = ["docker", payload.action]
     if payload.action == "rm":
         cmd.append("-f")
-    cmd.append(payload.container_id.strip())
+    cmd.append(container_id)
     res = run_cmd(cmd)
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
@@ -54,7 +61,11 @@ def list_images():
 
 @router.post("/compose")
 def deploy_compose(payload: ComposeDeploy):
-    stack_dir = Path("/opt/stacks") / payload.name.strip()
+    try:
+        name = validate_safe_name(payload.name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    stack_dir = Path("/opt/stacks") / name
     stack_dir.mkdir(parents=True, exist_ok=True)
     compose_file = stack_dir / "docker-compose.yml"
     compose_file.write_text(payload.yaml_content, encoding="utf-8")

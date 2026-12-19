@@ -29,6 +29,7 @@
     html:not(.dark) .logo-box, html:not(.dark) .logo-box * { background-color: #18181b !important; color: #ffffff !important; border-color: #18181b !important; }
     html:not(.dark) .nav-btn:not(.bg-zinc-800) { color: #3f3f46 !important; }
     html:not(.dark) .nav-btn:not(.bg-zinc-800):hover { background-color: #e4e4e7 !important; color: #09090b !important; }
+    body.role-user .admin-only { display: none !important; }
   </style>
 </head>
 <body class="bg-[#09090b] text-zinc-200 min-h-screen flex antialiased">
@@ -49,7 +50,7 @@
       </div>
 
       <nav class="p-2.5 space-y-1 text-[13px]">
-        <button onclick="showView('overview', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left">
+        <button onclick="showView('overview', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
           Przegląd
         </button>
@@ -57,44 +58,55 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"/></svg>
           Strony i Domeny
         </button>
-        <button onclick="showView('appstore', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('appstore', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
           App Store
         </button>
-        <button onclick="showView('databases', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('databases', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
           Bazy danych
         </button>
-        <button onclick="showView('containers', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('containers', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
           Kontenery (Docker)
         </button>
-        <button onclick="showView('files', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('files', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
           Pliki
         </button>
-        <button onclick="showView('logs', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('logs', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           Logi i Monitoring
         </button>
-        <button onclick="showView('backups', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('backups', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/></svg>
           Kopie zapasowe
         </button>
-        <button onclick="showView('firewall', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-          Firewall i Usługi
+        <button onclick="showView('services', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"/></svg>
+          Usługi
         </button>
-        <button onclick="showView('settings', this)" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+        <button onclick="showView('firewall', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          Firewall
+        </button>
+        <button onclick="showView('settings', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           Ustawienia
+        </button>
+        <button onclick="showView('users', this)" class="admin-only nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+          Użytkownicy
         </button>
       </nav>
     </div>
 
     <div class="p-3.5 border-t border-zinc-800 text-xs text-zinc-500 space-y-1.5">
-      <div class="flex justify-between"><span>Backend API</span><span class="text-emerald-400 font-medium">● Online</span></div>
-      <div class="flex justify-between"><span>OS</span><span class="text-zinc-300">Ubuntu 24.04</span></div>
+      <div class="flex justify-between items-center"><span>Zalogowano</span><span class="text-zinc-300 font-medium"><span id="meName">--</span> <span id="meRole" class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-400"></span></span></div>
+      <div class="flex gap-2 pt-1">
+        <button onclick="openModal('password')" class="flex-1 px-2 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Zmień hasło</button>
+        <button onclick="logout()" class="flex-1 px-2 py-1.5 rounded bg-red-600/80 hover:bg-red-600 text-[11px] text-white">Wyloguj</button>
+      </div>
     </div>
   </aside>
 
@@ -148,8 +160,8 @@
       <!-- VIEW: Websites / Domains (Table-first + Modal) -->
       <div id="view-websites" class="main-view hidden space-y-4">
         <div class="flex justify-between items-center">
-          <h2 class="text-sm font-medium text-zinc-400">Wszystkie strony i domeny na serwerze</h2>
-          <button onclick="openModal('domain')" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz domenę</button>
+          <h2 id="websitesHeading" class="text-sm font-medium text-zinc-400">Wszystkie strony i domeny na serwerze</h2>
+          <button onclick="openModal('domain')" class="admin-only px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white transition">+ Utwórz domenę</button>
         </div>
 
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -321,10 +333,10 @@
         <pre id="logsPreview" class="p-4 rounded-xl bg-[#111113] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-96"></pre>
       </div>
 
-      <!-- VIEW: Firewall & Services -->
+      <!-- VIEW: Firewall -->
       <div id="view-firewall" class="main-view hidden space-y-4">
         <div class="flex flex-wrap justify-between items-center gap-2">
-          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW), otwarte porty i usługi</h2>
+          <h2 class="text-sm font-medium text-zinc-400">Zapora sieciowa (UFW) i otwarte porty</h2>
           <div class="flex gap-2">
             <button onclick="loadFirewall()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież porty</button>
             <button onclick="openModal('firewall')" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Otwórz port UFW</button>
@@ -334,9 +346,17 @@
           <h3 class="text-sm font-semibold text-white">Aktywne reguły UFW i nasłuchujące porty</h3>
           <pre id="firewallPreview" class="p-3.5 rounded-lg bg-[#09090b] border border-zinc-800 text-xs text-zinc-300 overflow-x-auto max-h-60">Ładowanie...</pre>
         </div>
+      </div>
+
+      <!-- VIEW: Services (systemd) -->
+      <div id="view-services" class="main-view hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-sm font-medium text-zinc-400">Usługi systemowe (systemd)</h2>
+          <button onclick="loadServicesTable()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
+        </div>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
-            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Usługa</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5 text-right">Akcja</th></tr></thead>
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Usługa</th><th class="px-6 py-3.5">Status</th><th class="px-6 py-3.5">Autostart</th><th class="px-6 py-3.5 text-right">Akcje</th></tr></thead>
             <tbody id="servicesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
@@ -354,7 +374,10 @@
 
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
-            <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
+            <div>
+              <span class="text-sm font-medium text-white">Wersje oprogramowania i aktualizacje</span>
+              <div id="lastCheckedAt" class="text-[11px] text-zinc-500 mt-0.5">Ostatnia weryfikacja: --</div>
+            </div>
             <div class="flex gap-2 items-center">
               <span id="panelUpdateStatus" class="px-2.5 py-1 rounded text-xs bg-zinc-800 text-zinc-400">Sprawdzanie...</span>
               <button id="panelUpdateBtn" onclick="updatePanelGit()" class="hidden px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Aktualizuj panel z GitHuba</button>
@@ -366,6 +389,20 @@
             <tbody id="updatesTableBody" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
+      </div>
+      <!-- VIEW: Users -->
+      <div id="view-users" class="main-view hidden space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+          <h2 class="text-sm font-medium text-zinc-400">Konta panelu i przypisane domeny</h2>
+          <button onclick="openUserModal()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Dodaj użytkownika</button>
+        </div>
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase"><tr><th class="px-6 py-3.5">Login</th><th class="px-6 py-3.5">Rola</th><th class="px-6 py-3.5">Domeny</th><th class="px-6 py-3.5 text-right">Akcje</th></tr></thead>
+            <tbody id="usersTableBody" class="divide-y divide-zinc-800"></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-zinc-500">Administrator ma pełny dostęp. Użytkownik widzi tylko przypisane mu domeny (SSL, DNS, poczta, FTP, instalacja aplikacji) i może tworzyć bazy danych oraz konta FTP z nazwą zaczynającą się od <code>login_</code>.</p>
       </div>
     </main>
   </div>
@@ -383,7 +420,112 @@
 
   <script>
     let activeDomain = '';
-    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', backups: 'Kopie zapasowe', firewall: 'Firewall i Usługi', settings: 'Ustawienia i Aktualizacje' };
+    let me = null;
+
+    // Any 401 from the API means the session expired: go to the login page.
+    const _fetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const res = await _fetch(...args);
+      if (res.status === 401 && !String(args[0]).includes('/api/auth/')) location.href = '/login';
+      return res;
+    };
+
+    function namePrefix() { return me && me.role !== 'admin' ? `${me.username}_` : ''; }
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      location.href = '/login';
+    }
+
+    async function changePassword(e) {
+      e.preventDefault();
+      try {
+        await api('/api/auth/password', { current_password: document.getElementById('pwCurrent').value, new_password: document.getElementById('pwNew').value });
+        closeModal();
+        showAlert('Hasło zostało zmienione.');
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function loadUsers() {
+      const tbody = document.getElementById('usersTableBody');
+      try {
+        const res = await fetch('/api/users');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd pobierania użytkowników');
+        tbody.innerHTML = data.users.map(u => `
+          <tr class="hover:bg-zinc-900/50">
+            <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(u.username)}${me && u.username === me.username ? ' <span class="text-[10px] text-zinc-500">(Ty)</span>' : ''}</td>
+            <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs ${u.role === 'admin' ? 'bg-amber-500/15 text-amber-400' : 'bg-sky-500/15 text-sky-400'}">${u.role === 'admin' ? 'Administrator' : 'Użytkownik'}</span></td>
+            <td class="px-6 py-3.5 text-xs text-zinc-400">${u.role === 'admin' ? 'wszystkie' : (u.domains.map(escapeHtml).join(', ') || '—')}</td>
+            <td class="px-6 py-3.5 text-right space-x-1">
+              <button onclick='openUserModal(${escapeHtml(JSON.stringify(u))})' class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Edytuj</button>
+              ${me && u.username === me.username ? '' : `<button onclick="deleteUser(${jsArg(u.username)})" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>`}
+            </td>
+          </tr>`).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-6 text-center text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function openUserModal(user) {
+      const editing = !!user;
+      let domains = [];
+      try { domains = (await (await fetch('/api/domains')).json()).domains || []; } catch (_) {}
+      const assigned = new Set(editing ? user.domains : []);
+      const domainBoxes = domains.length ? domains.map(d => `
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" class="userDomainBox" value="${escapeHtml(d)}" ${assigned.has(d) ? 'checked' : ''} /> ${escapeHtml(d)}</label>`).join('')
+        : '<div class="text-xs text-zinc-500">Brak domen na serwerze — najpierw utwórz domenę.</div>';
+      document.getElementById('modalTitle').textContent = editing ? `Edytuj użytkownika ${user.username}` : 'Nowy użytkownik';
+      document.getElementById('modalBody').innerHTML = `
+        <form onsubmit="saveUser(event, ${editing ? jsArg(user.username) : 'null'})" class="space-y-3">
+          <input id="userName" type="text" placeholder="Login (małe litery, cyfry, _)" ${editing ? `value="${escapeHtml(user.username)}" disabled` : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white disabled:opacity-60" />
+          <input id="userPass" type="password" autocomplete="new-password" minlength="8" placeholder="${editing ? 'Nowe hasło (zostaw puste, by nie zmieniać)' : 'Hasło (min. 8 znaków)'}" ${editing ? '' : 'required'} class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <select id="userRole" onchange="document.getElementById('userDomainsBox').classList.toggle('hidden', this.value === 'admin')" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+            <option value="user" ${!editing || user.role === 'user' ? 'selected' : ''}>Użytkownik (tylko przypisane domeny)</option>
+            <option value="admin" ${editing && user.role === 'admin' ? 'selected' : ''}>Administrator (pełny dostęp)</option>
+          </select>
+          <div id="userDomainsBox" class="${editing && user.role === 'admin' ? 'hidden' : ''} space-y-1.5 max-h-48 overflow-y-auto p-3 rounded-lg bg-[#09090b] border border-zinc-800">
+            <div class="text-xs text-zinc-500 mb-1">Przypisane domeny</div>
+            ${domainBoxes}
+          </div>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">${editing ? 'Zapisz zmiany' : 'Utwórz użytkownika'}</button>
+        </form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+    }
+
+    async function saveUser(e, username) {
+      e.preventDefault();
+      const role = document.getElementById('userRole').value;
+      const password = document.getElementById('userPass').value;
+      const domains = [...document.querySelectorAll('.userDomainBox:checked')].map(b => b.value);
+      try {
+        if (username) {
+          const body = { role, domains };
+          if (password) body.password = password;
+          const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || 'Błąd zapisu');
+          showAlert(`Zapisano użytkownika ${username}`);
+        } else {
+          const data = await api('/api/users', { username: document.getElementById('userName').value, password, role, domains });
+          showAlert(`Utworzono użytkownika ${data.user.username}`);
+        }
+        closeModal();
+        loadUsers();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
+    async function deleteUser(username) {
+      if (!confirm(`Usunąć konto ${username}?`)) return;
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd usuwania');
+        showAlert(`Usunięto ${username}`);
+        loadUsers();
+      } catch (err) { showAlert(err.message, true); }
+    }
+    const viewTitles = { overview: 'Przegląd serwera', websites: 'Strony i Domeny', appstore: 'App Store (1-Click)', databases: 'Bazy danych', containers: 'Kontenery i Docker Compose', files: 'Menedżer plików', logs: 'Logi i Monitoring', backups: 'Kopie zapasowe', services: 'Usługi systemowe', firewall: 'Firewall', users: 'Użytkownicy', settings: 'Ustawienia i Aktualizacje' };
 
     function showAlert(msg, isError = false) {
       const el = document.getElementById('alert');
@@ -422,8 +564,8 @@
                 <select id="dbEngine" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
                   <option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="postgresql">PostgreSQL</option><option value="redis">Redis</option><option value="mongodb">MongoDB</option><option value="supabase">Supabase</option>
                 </select>
-                <input id="dbName" type="text" placeholder="Nazwa bazy" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <input id="dbUser" type="text" placeholder="Użytkownik" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="dbName" type="text" placeholder="Nazwa bazy" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="dbUser" type="text" placeholder="Użytkownik" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="dbPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz bazę</button>
               </form>`
@@ -450,9 +592,17 @@
         ftp: {
           t: `Nowe konto FTP (${activeDomain})`,
           h: `<form onsubmit="createFTP(event)" class="space-y-3">
-                <input id="ftpUser" type="text" placeholder="Użytkownik FTP" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="ftpUser" type="text" placeholder="Użytkownik FTP" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="ftpPass" type="password" placeholder="Hasło FTP" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz konto FTP</button>
+              </form>`
+        },
+        password: {
+          t: 'Zmień hasło',
+          h: `<form onsubmit="changePassword(event)" class="space-y-3">
+                <input id="pwCurrent" type="password" autocomplete="current-password" placeholder="Obecne hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="pwNew" type="password" autocomplete="new-password" placeholder="Nowe hasło (min. 8 znaków)" minlength="8" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zmień hasło</button>
               </form>`
         },
         compose: {
@@ -503,16 +653,19 @@
       document.getElementById('backBtn').classList.add('hidden');
       document.getElementById('pageTitle').textContent = viewTitles[view] || 'VPS Panel';
       if (btn) {
-        document.querySelectorAll('.nav-btn').forEach(b => b.className = 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition');
-        btn.className = 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left';
+        const keep = b => b.classList.contains('admin-only') ? 'admin-only ' : '';
+        document.querySelectorAll('.nav-btn').forEach(b => b.className = keep(b) + 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 text-left transition');
+        btn.className = keep(btn) + 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-zinc-800 text-white font-medium text-left';
       }
       if (view === 'websites') loadDomains();
       if (view === 'databases') loadEnginesTable();
       if (view === 'containers') loadContainers();
       if (view === 'files') loadFiles();
       if (view === 'logs') loadLogs();
-      if (view === 'firewall') { loadServicesTable(); loadFirewall(); }
+      if (view === 'services') loadServicesTable();
+      if (view === 'firewall') loadFirewall();
       if (view === 'settings') loadUpdates();
+      if (view === 'users') loadUsers();
     }
 
     function openDomain(domain) {
@@ -568,13 +721,13 @@
       }
       tbody.innerHTML = list.map(d => `
         <tr class="hover:bg-zinc-900/50 transition">
-          <td class="px-6 py-3.5 font-medium text-white">${d}</td>
-          <td class="px-6 py-3.5 text-xs text-zinc-400">/home/.../htdocs/${d}</td>
+          <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(d)}</td>
+          <td class="px-6 py-3.5 text-xs text-zinc-400">/home/.../htdocs/${escapeHtml(d)}</td>
           <td class="px-6 py-3.5 text-xs text-zinc-400">Let's Encrypt</td>
           <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Aktywna</span></td>
           <td class="px-6 py-3.5 text-right space-x-2">
-            <button onclick="openDomain('${d}')" class="px-3 py-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 text-xs font-medium">Zarządzaj</button>
-            <button onclick="deleteDomain('${d}')" class="px-3 py-1 rounded bg-red-600/80 hover:bg-red-600 text-white text-xs font-medium">Usuń</button>
+            <button onclick="openDomain(${jsArg(d)})" class="px-3 py-1 rounded bg-zinc-800 text-white hover:bg-zinc-700 text-xs font-medium">Zarządzaj</button>
+            <button onclick="deleteDomain(${jsArg(d)})" class="admin-only px-3 py-1 rounded bg-red-600/80 hover:bg-red-600 text-white text-xs font-medium">Usuń</button>
           </td>
         </tr>
       `).join('');
@@ -601,15 +754,41 @@
       `).join('');
     }
 
-    function loadServicesTable() {
-      const svcs = ['nginx', 'mysql', 'mariadb', 'postgresql', 'postfix', 'bind9'];
-      document.getElementById('servicesTableBody').innerHTML = svcs.map(s => `
-        <tr class="hover:bg-zinc-900/50">
-          <td class="px-6 py-3.5 font-medium text-white">${s}</td>
-          <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs bg-emerald-500/15 text-emerald-400">Systemd</span></td>
-          <td class="px-6 py-3.5 text-right"><button onclick="restartService('${s}')" class="px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Restartuj</button></td>
-        </tr>
-      `).join('');
+    function escapeHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function jsArg(v) { return escapeHtml(JSON.stringify(String(v ?? ''))); }
+
+    async function loadServicesTable() {
+      const tbody = document.getElementById('servicesTableBody');
+      tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-6 text-center text-sm text-zinc-500">Ładowanie...</td></tr>`;
+      try {
+        const res = await fetch('/api/server/services');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Błąd pobierania usług');
+        const btn = (svc, action, label, cls = 'bg-zinc-800 hover:bg-zinc-700') =>
+          `<button onclick="serviceAction(${jsArg(svc)}, '${action}')" class="px-2.5 py-1 rounded ${cls} text-xs text-white">${label}</button>`;
+        tbody.innerHTML = Object.entries(data.services || {}).map(([svc, info]) => {
+          const active = info.active === 'active';
+          const statusCls = active ? 'bg-emerald-500/15 text-emerald-400' : (info.installed ? 'bg-red-500/15 text-red-400' : 'bg-zinc-500/15 text-zinc-500');
+          const statusTxt = info.installed ? (active ? 'Działa' : escapeHtml(info.active)) : 'Nie zainstalowano';
+          const enabled = info.enabled === 'enabled';
+          const actions = !info.installed ? '' : [
+            active ? btn(svc, 'restart', 'Restartuj') : btn(svc, 'start', 'Uruchom', 'bg-emerald-600/80 hover:bg-emerald-600'),
+            active ? btn(svc, 'stop', 'Zatrzymaj', 'bg-red-600/80 hover:bg-red-600') : '',
+            enabled ? btn(svc, 'disable', 'Wyłącz autostart') : btn(svc, 'enable', 'Włącz autostart'),
+          ].join(' ');
+          return `
+          <tr class="hover:bg-zinc-900/50">
+            <td class="px-6 py-3.5 font-medium text-white">${escapeHtml(svc)}</td>
+            <td class="px-6 py-3.5"><span class="px-2 py-0.5 rounded text-xs whitespace-nowrap ${statusCls}">${statusTxt}</span></td>
+            <td class="px-6 py-3.5 text-xs text-zinc-400">${info.installed ? (enabled ? 'Tak' : escapeHtml(info.enabled)) : '—'}</td>
+            <td class="px-6 py-3.5 text-right space-x-1">${actions}</td>
+          </tr>`;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="4" class="px-6 py-6 text-center text-sm text-red-400">${escapeHtml(err.message)}</td></tr>`;
+      }
     }
 
     async function createDomain(e) {
@@ -707,10 +886,13 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
-    async function restartService(service) {
+    async function serviceAction(service, action) {
+      const labels = { start: 'Uruchomiono', stop: 'Zatrzymano', restart: 'Zrestartowano', enable: 'Włączono autostart', disable: 'Wyłączono autostart' };
+      if (action === 'stop' && !confirm(`Zatrzymać usługę ${service}?`)) return;
       try {
-        await api('/api/server/services', { service, action: 'restart' });
-        showAlert(`Zrestartowano ${service}`);
+        await api('/api/server/services', { service, action });
+        showAlert(`${labels[action] || action}: ${service}`);
+        loadServicesTable();
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -741,10 +923,10 @@
         if (!data.containers || !data.containers.length) { el.textContent = data.note || 'Brak kontenerów Docker.'; return; }
         el.innerHTML = data.containers.map(c => `
           <div class="flex items-center justify-between py-2.5 border-b border-zinc-800">
-            <div><span class="text-white font-medium">${c.name}</span> <span class="text-xs text-zinc-500">(${c.image}) — ${c.status}</span></div>
+            <div><span class="text-white font-medium">${escapeHtml(c.name)}</span> <span class="text-xs text-zinc-500">(${escapeHtml(c.image)}) — ${escapeHtml(c.status)}</span></div>
             <div class="flex gap-2">
-              <button onclick="containerAct('${c.id}','restart')" class="px-2.5 py-1 rounded bg-zinc-800 text-xs text-white">Restart</button>
-              <button onclick="containerAct('${c.id}','stop')" class="px-2.5 py-1 rounded bg-red-600/80 text-xs text-white">Stop</button>
+              <button onclick="containerAct(${jsArg(c.id)},'restart')" class="px-2.5 py-1 rounded bg-zinc-800 text-xs text-white">Restart</button>
+              <button onclick="containerAct(${jsArg(c.id)},'stop')" class="px-2.5 py-1 rounded bg-red-600/80 text-xs text-white">Stop</button>
             </div>
           </div>
         `).join('');
@@ -785,7 +967,7 @@
         if (!res.ok) throw new Error(data.detail || 'Błąd odczytu');
         document.getElementById('modalTitle').textContent = path;
         document.getElementById('modalBody').innerHTML = `
-          <form onsubmit="saveFileEdit(event, '${path.replace(/'/g, "\\'")}')" class="space-y-3">
+          <form onsubmit="saveFileEdit(event, ${jsArg(path)})" class="space-y-3">
             <textarea id="fileEditContent" rows="10" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white"></textarea>
             <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zapisz plik</button>
           </form>
@@ -810,11 +992,11 @@
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
         const data = await res.json();
-        if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${data.detail}</div>`; return; }
+        if (!res.ok) { el.innerHTML = `<div class="py-3 text-zinc-400">${escapeHtml(data.detail)}</div>`; return; }
         if (!data.entries.length) { el.innerHTML = `<div class="py-4 text-zinc-500">Katalog jest pusty.</div>`; return; }
         el.innerHTML = data.entries.map(f => `
-          <button onclick="${f.is_dir ? `openDir('${f.path.replace(/'/g, "\\'")}')` : `editFileModal('${f.path.replace(/'/g, "\\'")}')`}" class="w-full py-2.5 flex justify-between items-center text-left hover:bg-zinc-900/40 px-2 rounded transition">
-            <span class="${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'}">${f.is_dir ? '📁' : '📄'} ${f.name}</span>
+          <button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="w-full py-2.5 flex justify-between items-center text-left hover:bg-zinc-900/40 px-2 rounded transition">
+            <span class="${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'}">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}</span>
             <span class="text-xs text-zinc-500">${f.is_dir ? 'Otwórz' : f.size + ' B'}</span>
           </button>
         `).join('');
@@ -863,6 +1045,9 @@
       try {
         const res = await fetch('/api/server/updates');
         const data = await res.json();
+        if (data.checked_at) {
+          document.getElementById('lastCheckedAt').textContent = `Ostatnia weryfikacja: ${data.checked_at}`;
+        }
         const pStatus = document.getElementById('panelUpdateStatus');
         const pBtn = document.getElementById('panelUpdateBtn');
         if (data.panel_updates > 0) {
@@ -925,8 +1110,23 @@
       document.getElementById('themeBtn').textContent = isDark ? '☀️ Light' : '🌙 Dark';
     })();
 
-    loadStats();
-    loadDomains();
+    (async function init() {
+      try {
+        const res = await fetch('/api/auth/me');
+        if (!res.ok) { location.href = '/login'; return; }
+        me = await res.json();
+      } catch (_) { return; }
+      document.getElementById('meName').textContent = me.username;
+      document.getElementById('meRole').textContent = me.role === 'admin' ? 'admin' : 'użytkownik';
+      if (me.role !== 'admin') {
+        document.body.classList.add('role-user');
+        document.getElementById('websitesHeading').textContent = 'Twoje strony i domeny';
+        showView('websites', [...document.querySelectorAll('.nav-btn')].find(b => b.textContent.trim() === 'Strony i Domeny'));
+      } else {
+        loadStats();
+        loadDomains();
+      }
+    })();
   </script>
 </body>
 </html>

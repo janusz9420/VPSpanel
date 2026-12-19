@@ -1,13 +1,16 @@
+import re
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import run_cmd, validate_domain, validate_email, validate_identifier
+from app.users import allowed_domains, remove_domain_everywhere, require_admin, require_domain, require_own_prefix
 
 router = APIRouter(prefix="/api/domains", tags=["domains"])
 
 NGINX_AVAILABLE = Path("/etc/nginx/sites-available")
 NGINX_ENABLED = Path("/etc/nginx/sites-enabled")
+SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9._/\-]*$")
 
 
 class DomainCreate(BaseModel):
@@ -23,18 +26,19 @@ class SSLRequest(BaseModel):
 
 
 @router.get("")
-def list_domains():
+def list_domains(request: Request):
     if not NGINX_AVAILABLE.exists():
         return {"domains": [], "note": "Nginx sites-available directory not found (Linux only)."}
     domains = [
         p.name for p in NGINX_AVAILABLE.iterdir()
         if p.is_file() and p.name != "default"
     ]
-    return {"domains": sorted(domains)}
+    return {"domains": sorted(allowed_domains(request, domains))}
 
 
 @router.delete("/{domain}")
-def delete_domain(domain: str):
+def delete_domain(domain: str, request: Request):
+    require_admin(request)
     try:
         domain = validate_domain(domain)
     except ValueError as e:
@@ -42,6 +46,7 @@ def delete_domain(domain: str):
     (NGINX_ENABLED / domain).unlink(missing_ok=True)
     (NGINX_AVAILABLE / domain).unlink(missing_ok=True)
     run_cmd(["systemctl", "reload", "nginx"])
+    remove_domain_everywhere(domain)
     return {"status": "deleted", "domain": domain}
 
 
@@ -52,10 +57,21 @@ def add_domain(payload: DomainCreate):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    if payload.runtime not in ("static", "php", "nodejs"):
+        raise HTTPException(status_code=400, detail="runtime must be static, php or nodejs")
+    if not (1 <= payload.node_port <= 65535):
+        raise HTTPException(status_code=400, detail="Invalid node_port")
+    custom_root = payload.root_path.strip()
+    if custom_root and (not SAFE_PATH_RE.match(custom_root) or ".." in custom_root):
+        raise HTTPException(status_code=400, detail="root_path must be an absolute path (letters, digits, . _ - /)")
+
     site_user = domain.replace(".", "_").replace("-", "_")[:24]
     run_cmd(["useradd", "-m", "-s", "/bin/bash", site_user])
 
-    root = payload.root_path.strip() or f"/home/{site_user}/htdocs/{domain}"
+    if payload.runtime == "php" and not Path("/run/php/php-fpm.sock").exists():
+        run_cmd(["apt-get", "install", "-y", "php-fpm", "php-mysql"], timeout=300)
+
+    root = custom_root or f"/home/{site_user}/htdocs/{domain}"
     Path(root).mkdir(parents=True, exist_ok=True)
 
     index_file = Path(root) / "index.html"
@@ -71,6 +87,15 @@ def add_domain(payload: DomainCreate):
         proxy_set_header Host $host;
         proxy_cache_bypass $http_upgrade;
     }}"""
+    elif payload.runtime == "php":
+        location_block = """    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \\.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/run/php/php-fpm.sock;
+    }"""
     else:
         location_block = """    location / {
         try_files $uri $uri/ =404;
@@ -129,8 +154,9 @@ class AutoSetupRequest(BaseModel):
 
 
 @router.post("/auto-setup")
-def auto_setup(payload: AutoSetupRequest):
+def auto_setup(payload: AutoSetupRequest, request: Request):
     """Fully automated 1-click setup: hosting + SSL + app."""
+    require_admin(request)
     try:
         domain = validate_domain(payload.domain)
     except ValueError as e:
@@ -147,7 +173,7 @@ def auto_setup(payload: AutoSetupRequest):
     res = add_domain(DomainCreate(domain=domain, runtime=runtime))
 
     if preset in ("wordpress", "joomla", "laravel", "nextjs"):
-        install_app(AppInstallRequest(domain=domain, app=preset))
+        install_app(AppInstallRequest(domain=domain, app=preset), request)
     elif preset == "nodejs":
         install_nodejs()
 
@@ -155,11 +181,12 @@ def auto_setup(payload: AutoSetupRequest):
 
 
 @router.post("/apps/install")
-def install_app(payload: AppInstallRequest):
+def install_app(payload: AppInstallRequest, request: Request):
     try:
         domain = validate_domain(payload.domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
 
     app_name = payload.app.strip().lower()
     site_user = domain.replace(".", "_").replace("-", "_")[:24]
@@ -190,22 +217,29 @@ class FTPCreate(BaseModel):
 
 
 @router.post("/ftp")
-def create_ftp_account(payload: FTPCreate):
+def create_ftp_account(payload: FTPCreate, request: Request):
     try:
         domain = validate_domain(payload.domain)
         username = validate_identifier(payload.username)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
+    require_own_prefix(request, username)
+    if run_cmd(["id", "-u", username]).ok:
+        # Never reset the password of an existing system account (e.g. root).
+        raise HTTPException(status_code=409, detail=f"Użytkownik systemowy {username} już istnieje")
 
     site_user = domain.replace(".", "_").replace("-", "_")[:24]
     home_dir = f"/home/{site_user}/htdocs/{domain}"
     Path(home_dir).mkdir(parents=True, exist_ok=True)
 
     res = run_cmd(["useradd", "-d", home_dir, "-s", "/usr/sbin/nologin", username])
-    if not res.ok and "already exists" not in res.stderr:
+    if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
 
-    pw_res = run_cmd(["bash", "-c", f"echo '{username}:{payload.password}' | chpasswd"])
+    if not payload.password or any(c in payload.password for c in ":\r\n"):
+        raise HTTPException(status_code=400, detail="Hasło nie może być puste ani zawierać ':' lub nowych linii")
+    pw_res = run_cmd(["chpasswd"], input_text=f"{username}:{payload.password}\n")
     if not pw_res.ok:
         raise HTTPException(status_code=500, detail=pw_res.stderr)
 
@@ -235,11 +269,12 @@ def renew_ssl():
 
 
 @router.delete("/ssl/{domain}")
-def delete_ssl(domain: str):
+def delete_ssl(domain: str, request: Request):
     try:
         domain = validate_domain(domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
     res = run_cmd(["certbot", "delete", "--cert-name", domain, "--non-interactive"])
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
@@ -247,12 +282,13 @@ def delete_ssl(domain: str):
 
 
 @router.post("/ssl")
-def issue_ssl(payload: SSLRequest):
+def issue_ssl(payload: SSLRequest, request: Request):
     try:
         domain = validate_domain(payload.domain)
         email = validate_email(payload.email) if payload.email.strip() else f"admin@{domain}"
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
 
     res = run_cmd([
         "certbot", "--nginx",

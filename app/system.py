@@ -1,11 +1,12 @@
 import re
 import subprocess
 from dataclasses import dataclass
-from typing import List
+from typing import List, Optional
 
 
 DOMAIN_RE = re.compile(r"^(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$")
 NAME_RE = re.compile(r"^[a-zA-Z0-9_]{1,32}$")
+SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$")
 EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+-]+@(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$")
 
 
@@ -38,11 +39,20 @@ def validate_email(email: str) -> str:
     return email
 
 
-def run_cmd(cmd: List[str], timeout: int = 120) -> CommandResult:
+def validate_safe_name(name: str) -> str:
+    """File/stack/package-like name: no slashes, spaces or leading dash."""
+    name = name.strip()
+    if not SAFE_NAME_RE.match(name) or ".." in name:
+        raise ValueError(f"Invalid name (letters, digits, . _ -; max 64): {name}")
+    return name
+
+
+def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None) -> CommandResult:
     """Run a system command safely without shell=True."""
     try:
         proc = subprocess.run(
             cmd,
+            input=input_text,
             capture_output=True,
             text=True,
             timeout=timeout,

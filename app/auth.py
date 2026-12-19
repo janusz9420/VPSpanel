@@ -1,0 +1,133 @@
+"""Session login (signed cookie) and per-role access control for the panel."""
+import base64
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import time
+from urllib.parse import urlparse
+
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse, RedirectResponse
+
+from app.users import CONFIG_DIR, _write_private, get_user, load_users
+
+SESSION_COOKIE = "vps_session"
+SESSION_TTL = 12 * 3600
+SECRET_FILE = CONFIG_DIR / "secret"
+
+MAX_FAILURES = 10
+LOCKOUT_SECONDS = 300
+_failures: dict = {}
+
+PUBLIC = {("GET", "/login"), ("POST", "/api/auth/login")}
+
+# What a non-admin ("user") account may call at all. Routers additionally
+# check that the domain in the request is assigned to that user.
+USER_ALLOWED = [
+    ("GET", r"/"),
+    ("GET", r"/api/auth/me"),
+    ("POST", r"/api/auth/logout"),
+    ("POST", r"/api/auth/password"),
+    ("GET", r"/api/domains"),
+    ("POST", r"/api/domains/ssl"),
+    ("DELETE", r"/api/domains/ssl/[^/]+"),
+    ("POST", r"/api/domains/ftp"),
+    ("POST", r"/api/domains/apps/install"),
+    ("GET", r"/api/dns/[^/]+"),
+    ("POST", r"/api/dns"),
+    ("GET", r"/api/email"),
+    ("POST", r"/api/email"),
+    ("POST", r"/api/databases/create"),
+]
+USER_ALLOWED_RE = [(m, re.compile(f"^{p}$")) for m, p in USER_ALLOWED]
+
+
+def _secret() -> bytes:
+    if not SECRET_FILE.exists():
+        _write_private(SECRET_FILE, secrets.token_hex(32))
+    return SECRET_FILE.read_text(encoding="utf-8").strip().encode()
+
+
+def make_session(username: str, session_version: int) -> str:
+    payload = base64.urlsafe_b64encode(json.dumps(
+        {"u": username, "v": session_version, "exp": int(time.time()) + SESSION_TTL}
+    ).encode()).decode()
+    sig = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}.{sig}"
+
+
+def read_session(token: str):
+    try:
+        payload, sig = token.rsplit(".", 1)
+        expected = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        data = json.loads(base64.urlsafe_b64decode(payload.encode()))
+    except (ValueError, TypeError):
+        return None
+    if data.get("exp", 0) < time.time():
+        return None
+    user = get_user(data.get("u", ""))
+    if not user or user.get("session_version", 1) != data.get("v"):
+        return None  # deleted user, or password changed / sessions revoked
+    return user
+
+
+def client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def locked_out(ip: str) -> bool:
+    count, since = _failures.get(ip, (0, 0.0))
+    if count >= MAX_FAILURES and time.time() - since < LOCKOUT_SECONDS:
+        return True
+    if count >= MAX_FAILURES:
+        _failures.pop(ip, None)
+    return False
+
+
+def register_failure(ip: str) -> None:
+    count, since = _failures.get(ip, (0, time.time()))
+    _failures[ip] = (count + 1, since if count else time.time())
+
+
+def clear_failures(ip: str) -> None:
+    _failures.pop(ip, None)
+
+
+def _user_may_call(method: str, path: str) -> bool:
+    return any(m == method and rx.match(path) for m, rx in USER_ALLOWED_RE)
+
+
+class SessionAuthMiddleware(BaseHTTPMiddleware):
+    def __init__(self, app):
+        super().__init__(app)
+        load_users()  # seed the admin account on first start
+        _secret()
+
+    async def dispatch(self, request: Request, call_next):
+        method, path = request.method, request.url.path
+
+        # CSRF guard for every state-changing request (the cookie is also SameSite=Strict).
+        if method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            if origin and urlparse(origin).netloc != request.headers.get("host", ""):
+                return JSONResponse({"detail": "Niedozwolone źródło żądania (Origin)."}, status_code=403)
+
+        if (method, path) in PUBLIC:
+            return await call_next(request)
+
+        user = read_session(request.cookies.get(SESSION_COOKIE, ""))
+        if not user:
+            if path.startswith("/api/"):
+                return JSONResponse({"detail": "Wymagane logowanie"}, status_code=401)
+            return RedirectResponse("/login", status_code=303)
+
+        if user["role"] != "admin" and not _user_may_call(method, path):
+            return JSONResponse({"detail": "Brak uprawnień (tylko administrator)"}, status_code=403)
+
+        request.state.user = user
+        return await call_next(request)

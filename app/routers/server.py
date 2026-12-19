@@ -1,15 +1,20 @@
 import os
+import re
 import shutil
 import socket
+from datetime import datetime
 from pathlib import Path
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.system import run_cmd
+from app.system import run_cmd, validate_safe_name
 
 router = APIRouter(prefix="/api/server", tags=["server"])
 
-MANAGED_SERVICES = ["nginx", "mysql", "mariadb", "postgresql", "redis-server", "mongod", "postfix", "bind9"]
+MANAGED_SERVICES = ["nginx", "mysql", "mariadb", "postgresql", "redis-server", "mongod", "postfix", "bind9", "docker", "ssh", "cron", "ufw"]
+SERVICE_ACTIONS = ("start", "stop", "restart", "reload", "enable", "disable")
+CRON_SCHEDULE_RE = re.compile(r"^(@(reboot|yearly|annually|monthly|weekly|daily|midnight|hourly)|([0-9*/,\-]+\s+){4}[0-9*/,\-A-Za-z]+)$")
+APT_PKG_RE = re.compile(r"^[a-z0-9][a-z0-9.+\-]{0,99}$")
 
 
 class ServiceAction(BaseModel):
@@ -36,8 +41,9 @@ class BackupCreate(BaseModel):
 def list_services():
     result = {}
     for svc in MANAGED_SERVICES:
-        res = run_cmd(["systemctl", "is-active", svc])
-        result[svc] = res.stdout if res.ok else "inactive"
+        active = run_cmd(["systemctl", "is-active", svc]).stdout or "unknown"
+        enabled = run_cmd(["systemctl", "is-enabled", svc]).stdout or "not-found"
+        result[svc] = {"active": active, "enabled": enabled, "installed": enabled != "not-found"}
     return {"services": result}
 
 
@@ -45,7 +51,7 @@ def list_services():
 def control_service(payload: ServiceAction):
     if payload.service not in MANAGED_SERVICES:
         raise HTTPException(status_code=400, detail="Unsupported service")
-    if payload.action not in ("start", "stop", "restart", "reload"):
+    if payload.action not in SERVICE_ACTIONS:
         raise HTTPException(status_code=400, detail="Unsupported action")
     res = run_cmd(["systemctl", payload.action, payload.service])
     if not res.ok:
@@ -78,8 +84,16 @@ def allow_port(payload: FirewallRule):
 
 @router.post("/cron")
 def add_cron(payload: CronCreate):
-    line = f"{payload.schedule.strip()} {payload.command.strip()}"
-    res = run_cmd(["bash", "-c", f'(crontab -l 2>/dev/null; echo "{line}") | crontab -'])
+    schedule = " ".join(payload.schedule.split())
+    command = payload.command.strip()
+    if not CRON_SCHEDULE_RE.match(schedule):
+        raise HTTPException(status_code=400, detail="Niepoprawny harmonogram cron (np. '0 3 * * *' lub '@daily')")
+    if not command or "\n" in command or "\r" in command:
+        raise HTTPException(status_code=400, detail="Komenda nie może być pusta ani zawierać nowych linii")
+    line = f"{schedule} {command}"
+    current = run_cmd(["crontab", "-l"])
+    existing = current.stdout + "\n" if current.ok and current.stdout else ""
+    res = run_cmd(["crontab", "-"], input_text=existing + line + "\n")
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
     return {"status": "added", "cron": line}
@@ -87,9 +101,17 @@ def add_cron(payload: CronCreate):
 
 @router.post("/backups")
 def create_backup(payload: BackupCreate):
-    out_dir = "/var/backups/linux-panel"
-    archive = f"{out_dir}/{payload.name.strip()}.tar.gz"
-    res = run_cmd(["bash", "-c", f"mkdir -p {out_dir} && tar -czf {archive} {payload.source_path.strip()}"], timeout=300)
+    try:
+        name = validate_safe_name(payload.name)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    source = Path(payload.source_path.strip())
+    if not source.is_absolute() or not source.exists():
+        raise HTTPException(status_code=400, detail=f"Ścieżka źródłowa nie istnieje: {source}")
+    out_dir = Path("/var/backups/linux-panel")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    archive = str(out_dir / f"{name}.tar.gz")
+    res = run_cmd(["tar", "-czf", archive, "--", str(source)], timeout=900)
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
     return {"status": "created", "archive": archive}
@@ -105,6 +127,7 @@ def get_logs(source: str = "nginx_error", lines: int = 50):
     }
     if source not in log_map:
         raise HTTPException(status_code=400, detail="Unsupported log source")
+    lines = max(1, min(lines, 5000))
     p = Path(log_map[source])
     if not p.exists():
         return {"source": source, "content": f"Brak pliku logów: {p}"}
@@ -202,7 +225,11 @@ def check_updates():
             "pkg": meta["pkg"],
         }
 
-    return {"components": components, "panel_updates": panel_commits}
+    return {
+        "components": components,
+        "panel_updates": panel_commits,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
 
 
 class UpgradeRequest(BaseModel):
@@ -216,6 +243,8 @@ def run_upgrade(payload: UpgradeRequest):
         res = run_cmd(["apt-get", "upgrade", "-y"], timeout=300)
     else:
         pkg = payload.package.strip()
+        if not APT_PKG_RE.match(pkg):
+            raise HTTPException(status_code=400, detail=f"Niepoprawna nazwa pakietu: {pkg}")
         res = run_cmd(["apt-get", "install", "--only-upgrade", "-y", pkg], timeout=300)
     if not res.ok:
         raise HTTPException(status_code=500, detail=res.stderr)
