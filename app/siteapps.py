@@ -1,0 +1,310 @@
+"""One-click website applications (WordPress, shops, CMS) and per-site disk usage.
+
+An install: checks the site folder, makes sure PHP extensions and a MySQL/MariaDB
+server exist, creates a database + user with a generated password, downloads the
+newest release, writes its config where possible, fixes ownership and remembers
+the result in <PANEL_CONFIG_DIR>/sites.json (0600, it holds the DB password).
+"""
+import json
+import re
+import secrets
+import shutil
+import string
+import tempfile
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from app.system import cmd_error, run_cmd
+from app.users import CONFIG_DIR, _write_private
+
+SITES_FILE = CONFIG_DIR / "sites.json"
+PHP_PACKAGES = ["php-fpm", "php-mysql", "php-curl", "php-gd", "php-mbstring", "php-xml", "php-zip", "php-intl", "php-bcmath", "unzip", "curl"]
+
+APPS: Dict[str, dict] = {
+    "wordpress": {"name": "WordPress", "kind": "Strona / blog", "desc": "Najpopularniejszy system stron. Polska wersja, baza i wp-config ustawiane automatycznie."},
+    "woocommerce": {"name": "WooCommerce", "kind": "Sklep", "desc": "Sklep na WordPressie — WordPress + wtyczka WooCommerce."},
+    "prestashop": {"name": "PrestaShop", "kind": "Sklep", "desc": "Popularny sklep internetowy, dużo modułów i polskich integracji."},
+    "opencart": {"name": "OpenCart", "kind": "Sklep", "desc": "Lekki, prosty sklep internetowy."},
+    "joomla": {"name": "Joomla", "kind": "Strona / CMS", "desc": "System stron z rozbudowanym panelem i rozszerzeniami."},
+}
+
+_jobs: Dict[str, dict] = {}
+_lock = threading.Lock()
+_du_cache: Dict[str, tuple] = {}
+
+
+# ---------- storage ----------
+def load_sites() -> dict:
+    if not SITES_FILE.exists():
+        return {}
+    return json.loads(SITES_FILE.read_text(encoding="utf-8"))
+
+
+def _save_site(domain: str, record: dict) -> None:
+    sites = load_sites()
+    sites[domain] = record
+    _write_private(SITES_FILE, json.dumps(sites, indent=2, ensure_ascii=False))
+
+
+# ---------- helpers ----------
+def site_root(nginx_available: Path, domain: str) -> Optional[Path]:
+    conf = nginx_available / domain
+    if not conf.exists():
+        return None
+    m = re.search(r"^\s*root\s+([^;]+);", conf.read_text(encoding="utf-8"), re.M)
+    return Path(m.group(1).strip()) if m else None
+
+
+def site_is_php(nginx_available: Path, domain: str) -> bool:
+    conf = nginx_available / domain
+    return conf.exists() and "fastcgi_pass" in conf.read_text(encoding="utf-8")
+
+
+def gen_password(n: int = 20) -> str:
+    alphabet = string.ascii_letters + string.digits
+    return "".join(secrets.choice(alphabet) for _ in range(n))
+
+
+def _dir_size(path: Path) -> int:
+    if not path.exists():
+        return 0
+    res = run_cmd(["du", "-sb", str(path)], timeout=120)
+    if res.ok and res.stdout:
+        try:
+            return int(res.stdout.split()[0])
+        except ValueError:
+            pass
+    total = 0
+    for p in path.rglob("*"):
+        try:
+            if p.is_file() and not p.is_symlink():
+                total += p.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def _db_sizes(names: List[str]) -> Dict[str, int]:
+    if not names or not shutil.which("mysql"):
+        return {}
+    in_list = ",".join("'" + n.replace("'", "") + "'" for n in names)
+    res = run_cmd(["mysql", "-N", "-B", "-e",
+                   f"SELECT table_schema, COALESCE(SUM(data_length+index_length),0) FROM information_schema.tables WHERE table_schema IN ({in_list}) GROUP BY table_schema"])
+    out = {}
+    if res.ok:
+        for line in res.stdout.splitlines():
+            parts = line.split("\t")
+            if len(parts) == 2 and parts[1].isdigit():
+                out[parts[0]] = int(parts[1])
+    return out
+
+
+def usage(domain: str, root: Optional[Path], db_names: List[str]) -> dict:
+    """Disk usage of a site; cached for 2 minutes because du can be slow."""
+    key = domain
+    cached = _du_cache.get(key)
+    if cached and time.time() - cached[0] < 120:
+        return cached[1]
+    files = _dir_size(root) if root else 0
+    mail = _dir_size(Path(f"/var/mail/vhosts/{domain}"))
+    dbs = _db_sizes(db_names)
+    data = {"files": files, "mail": mail, "databases": sum(dbs.values()), "db_detail": dbs,
+            "total": files + mail + sum(dbs.values()), "measured_at": datetime.now().strftime("%H:%M:%S")}
+    _du_cache[key] = (time.time(), data)
+    return data
+
+
+def forget_usage(domain: str) -> None:
+    _du_cache.pop(domain, None)
+
+
+def _ensure_php() -> None:
+    missing = []
+    for pkg in PHP_PACKAGES:
+        r = run_cmd(["dpkg-query", "-W", "-f=${Status}", pkg])
+        if not (r.ok and "install ok installed" in r.stdout):
+            missing.append(pkg)
+    if missing:
+        run_cmd(["apt-get", "update"], timeout=300)
+        r = run_cmd(["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", *missing], timeout=1200)
+        if not r.ok:
+            raise RuntimeError(cmd_error(r, "Instalacja PHP i rozszerzeń"))
+        for sock_srv in sorted(Path("/lib/systemd/system").glob("php*-fpm.service")):
+            run_cmd(["systemctl", "restart", sock_srv.stem])
+
+
+def _ensure_mysql(notes: list) -> None:
+    if shutil.which("mysql"):
+        return
+    from app.routers import appstore  # local import: avoids a cycle at startup
+    notes += appstore.install("mariadb")
+    notes.append("Zainstalowano MariaDB (na serwerze nie było bazy MySQL/MariaDB).")
+
+
+def _db_base(domain: str, prefix: str) -> str:
+    base = re.sub(r"[^a-z0-9]", "_", domain.lower().split(".")[0])[:12] or "site"
+    return f"{prefix}{base}"[:24]
+
+
+def _create_db(domain: str, prefix: str, app: str) -> dict:
+    base = _db_base(domain, prefix)
+    name = f"{base}_{app[:3]}"
+    exists = run_cmd(["mysql", "-N", "-B", "-e", f"SHOW DATABASES LIKE '{name}'"])
+    if exists.ok and exists.stdout.strip():
+        name = f"{name}_{secrets.token_hex(2)}"
+    user, password = name[:32], gen_password()
+    sql = (f"CREATE DATABASE `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; "
+           f"CREATE USER '{user}'@'localhost' IDENTIFIED BY '{password}'; "
+           f"GRANT ALL PRIVILEGES ON `{name}`.* TO '{user}'@'localhost'; FLUSH PRIVILEGES;")
+    r = run_cmd(["mysql", "-e", sql])
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, "Tworzenie bazy danych"))
+    return {"engine": "mysql", "host": "localhost", "name": name, "user": user, "password": password}
+
+
+def _download(url: str, dest: Path) -> None:
+    r = run_cmd(["curl", "-fsSL", "--retry", "2", "-o", str(dest), url], timeout=900)
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, f"Pobieranie {url}"))
+
+
+def _github_asset(repo: str, pattern: str) -> str:
+    r = run_cmd(["curl", "-fsSL", "-H", "Accept: application/vnd.github+json", f"https://api.github.com/repos/{repo}/releases/latest"], timeout=60)
+    if not r.ok:
+        raise RuntimeError(cmd_error(r, f"Sprawdzanie najnowszej wersji {repo}"))
+    rel = json.loads(r.stdout)
+    rx = re.compile(pattern)
+    for a in rel.get("assets", []):
+        if rx.search(a.get("name", "")):
+            return a["browser_download_url"]
+    raise RuntimeError(f"Nie znaleziono paczki instalacyjnej w wydaniu {rel.get('tag_name', '?')} ({repo})")
+
+
+def _move_contents(src: Path, dst: Path) -> None:
+    for item in src.iterdir():
+        target = dst / item.name
+        if target.exists():
+            if target.is_dir():
+                shutil.rmtree(target)
+            else:
+                target.unlink()
+        shutil.move(str(item), str(target))
+
+
+def _wp_config(root: Path, db: dict) -> None:
+    sample = (root / "wp-config-sample.php").read_text(encoding="utf-8")
+    cfg = (sample.replace("database_name_here", db["name"])
+           .replace("username_here", db["user"])
+           .replace("password_here", db["password"]))
+    salt_chars = string.ascii_letters + string.digits + "!#$%&()*+,-.:;<=>?@[]^_{|}~"
+    cfg = re.sub(r"'put your unique phrase here'",
+                 lambda _: "'" + "".join(secrets.choice(salt_chars) for _ in range(64)) + "'", cfg)
+    cfg = cfg.replace("/* That's all, stop editing!", "define( 'FS_METHOD', 'direct' );\n\n/* That's all, stop editing!", 1)
+    (root / "wp-config.php").write_text(cfg, encoding="utf-8")
+
+
+def _site_files(root: Path) -> List[str]:
+    placeholders = {"index.html"}
+    return [p.name for p in root.iterdir() if p.name not in placeholders] if root.exists() else []
+
+
+# ---------- install ----------
+def install(app: str, domain: str, root: Path, prefix: str) -> dict:
+    notes: List[str] = []
+    leftovers = _site_files(root)
+    if leftovers:
+        raise RuntimeError(f"Folder strony {root} nie jest pusty ({len(leftovers)} plików/folderów, np. {', '.join(leftovers[:3])}). "
+                           "Usuń jego zawartość w Menedżerze plików albo wybierz inną domenę.")
+    _ensure_php()
+    _ensure_mysql(notes)
+    db = _create_db(domain, prefix, app)
+
+    with tempfile.TemporaryDirectory(prefix="vps-panel-app-") as tmpd:
+        tmp = Path(tmpd)
+        unpacked = tmp / "x"
+        unpacked.mkdir()
+        if app in ("wordpress", "woocommerce"):
+            _download("https://pl.wordpress.org/latest-pl_PL.tar.gz", tmp / "wp.tar.gz")
+            r = run_cmd(["tar", "-xzf", str(tmp / "wp.tar.gz"), "--strip-components=1", "-C", str(unpacked)], timeout=300)
+            if not r.ok:
+                raise RuntimeError(cmd_error(r, "Rozpakowywanie WordPressa"))
+            if app == "woocommerce":
+                _download("https://downloads.wordpress.org/plugin/woocommerce.latest-stable.zip", tmp / "woo.zip")
+                r = run_cmd(["unzip", "-q", "-o", str(tmp / "woo.zip"), "-d", str(unpacked / "wp-content" / "plugins")], timeout=300)
+                if not r.ok:
+                    raise RuntimeError(cmd_error(r, "Rozpakowywanie WooCommerce"))
+                notes.append("Po kreatorze WordPressa włącz wtyczkę WooCommerce: Wtyczki → WooCommerce → Włącz.")
+        elif app == "joomla":
+            _download(_github_asset("joomla/joomla-cms", r"Full_Package\.tar\.gz$"), tmp / "j.tar.gz")
+            r = run_cmd(["tar", "-xzf", str(tmp / "j.tar.gz"), "-C", str(unpacked)], timeout=300)
+            if not r.ok:
+                raise RuntimeError(cmd_error(r, "Rozpakowywanie Joomli"))
+        elif app == "prestashop":
+            _download(_github_asset("PrestaShop/PrestaShop", r"^prestashop_[\d.]+\.zip$"), tmp / "ps.zip")
+            r = run_cmd(["unzip", "-q", "-o", str(tmp / "ps.zip"), "-d", str(unpacked)], timeout=600)
+            if not r.ok:
+                raise RuntimeError(cmd_error(r, "Rozpakowywanie PrestaShop"))
+            notes.append("PrestaShop przy pierwszym wejściu sam rozpakuje resztę plików (ok. minuty), potem uruchomi kreator.")
+        elif app == "opencart":
+            _download(_github_asset("opencart/opencart", r"^opencart-[\d.]+.*\.zip$"), tmp / "oc.zip")
+            raw = tmp / "oc"
+            r = run_cmd(["unzip", "-q", "-o", str(tmp / "oc.zip"), "-d", str(raw)], timeout=600)
+            if not r.ok:
+                raise RuntimeError(cmd_error(r, "Rozpakowywanie OpenCart"))
+            upload = next(raw.rglob("upload"), None)
+            if not upload or not upload.is_dir():
+                raise RuntimeError("Nieoczekiwany układ paczki OpenCart (brak folderu upload)")
+            _move_contents(upload, unpacked)
+            for cfg in (unpacked / "config-dist.php", unpacked / "admin" / "config-dist.php"):
+                if cfg.exists():
+                    cfg.rename(cfg.with_name("config.php"))
+            notes.append("Po instalacji kreator OpenCart poprosi o usunięcie folderu install — zrób to w Menedżerze plików.")
+        else:
+            raise RuntimeError(f"Nieznana aplikacja: {app}")
+
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "index.html").unlink(missing_ok=True)
+        _move_contents(unpacked, root)
+
+    if app in ("wordpress", "woocommerce"):
+        _wp_config(root, db)
+        wizard = "Otwórz stronę i dokończ kreator: tytuł strony oraz login i hasło administratora WordPressa."
+    else:
+        wizard = "Otwórz stronę i przejdź kreator instalacji — w kroku z bazą danych wpisz dane z tej karty."
+
+    r = run_cmd(["chown", "-R", "www-data:www-data", str(root)], timeout=300)
+    if not r.ok:
+        notes.append("Nie udało się ustawić właściciela plików: " + cmd_error(r)[:200])
+    forget_usage(domain)
+    record = {
+        "app": app, "app_name": APPS[app]["name"], "installed_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "root": str(root), "db": db, "wizard": wizard, "notes": notes,
+    }
+    _save_site(domain, record)
+    return record
+
+
+def _run(app: str, domain: str, root: Path, prefix: str) -> None:
+    try:
+        rec = install(app, domain, root, prefix)
+        state = {"state": "done", "app": app, "error": "", "record": rec}
+    except Exception as e:  # noqa: BLE001 — shown to the user in full
+        state = {"state": "error", "app": app, "error": str(e)}
+    with _lock:
+        _jobs[domain] = state
+
+
+def start(app: str, domain: str, root: Path, prefix: str) -> bool:
+    with _lock:
+        if _jobs.get(domain, {}).get("state") == "running":
+            return False
+        _jobs[domain] = {"state": "running", "app": app, "started": datetime.now().strftime("%H:%M:%S")}
+    threading.Thread(target=_run, args=(app, domain, root, prefix), name=f"siteapp-{domain}", daemon=True).start()
+    return True
+
+
+def job(domain: str) -> dict:
+    return dict(_jobs.get(domain, {}))

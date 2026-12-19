@@ -7,7 +7,7 @@ from app.auth import SessionAuthMiddleware
 from app import backups as backups_core
 from app import monitoring as monitoring_core
 from app.cli import ensure_wrapper
-from app.routers import appstore, backups, containers, databases, dns, domains, email, files, firewall, monitoring, server, users
+from app.routers import appstore, backups, containers, databases, dns, domains, email, files, firewall, monitoring, server, sites, users
 
 app = FastAPI(title="VPS Panel", version="0.1.0")
 
@@ -27,6 +27,7 @@ app.include_router(monitoring.router)
 app.include_router(firewall.router)
 app.include_router(backups.router)
 app.include_router(appstore.router)
+app.include_router(sites.router)
 
 
 @app.on_event("startup")

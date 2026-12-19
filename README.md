@@ -45,6 +45,9 @@ Zakładka **Logi i Monitoring**:
 
 > Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
 
+## Aplikacje dla stron
+W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki strony, bazy danych, poczta) i można jednym kliknięciem zainstalować **WordPress (PL), WooCommerce, PrestaShop, OpenCart lub Joomlę**. Panel sam: doinstaluje PHP z rozszerzeniami i MariaDB (jeśli ich brak), utworzy bazę i użytkownika z losowym hasłem, pobierze najnowszą wersję, wpisze konfigurację (WordPress), ustawi właściciela plików `www-data`. Dane bazy widać w karcie aplikacji (hasło ukryte, przycisk „Pokaż”). Działa też dla zwykłych użytkowników na ich domenach. Folder strony musi być pusty.
+
 ## Firewall
 Zakładka **Firewall** pokazuje reguły UFW i otwarte porty jako tabele z akcjami: dodawanie i usuwanie reguł, otwieranie i blokowanie portów, blokowanie adresów IP (także jednym kliknięciem ze statystyk ataków), włączanie zapory. Panel nie pozwala odciąć sobie dostępu: porty 22 (SSH) i 8080 (panel) są chronione, a przy włączaniu zapory otwierane automatycznie.
 

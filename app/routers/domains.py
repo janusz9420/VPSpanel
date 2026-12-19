@@ -172,7 +172,12 @@ def auto_setup(payload: AutoSetupRequest, request: Request):
 
     res = add_domain(DomainCreate(domain=domain, runtime=runtime))
 
-    if preset in ("wordpress", "joomla", "laravel", "nextjs"):
+    from app import siteapps
+    if preset in siteapps.APPS:
+        root = siteapps.site_root(NGINX_AVAILABLE, domain)
+        if root:
+            siteapps.start(preset, domain, root, "")
+    elif preset in ("laravel", "nextjs"):
         install_app(AppInstallRequest(domain=domain, app=preset), request)
     elif preset == "nodejs":
         install_nodejs()
@@ -189,6 +194,10 @@ def install_app(payload: AppInstallRequest, request: Request):
     require_domain(request, domain)
 
     app_name = payload.app.strip().lower()
+    from app import siteapps
+    if app_name in siteapps.APPS:
+        from app.routers.sites import SiteAppInstall, install_app as site_install
+        return site_install(domain, SiteAppInstall(app=app_name), request)
     site_user = domain.replace(".", "_").replace("-", "_")[:24]
     target_dir = Path(f"/home/{site_user}/htdocs/{domain}")
     target_dir.mkdir(parents=True, exist_ok=True)

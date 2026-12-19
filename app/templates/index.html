@@ -183,15 +183,33 @@
       <!-- VIEW: Per-Domain Workspace (Table-first + Modals) -->
       <div id="view-domain-workspace" class="main-view hidden space-y-5">
         <div class="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
-          <button onclick="switchDomainTab('ssl', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium">Certyfikat SSL</button>
+          <button id="dtabOverviewBtn" onclick="switchDomainTab('overview', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium">Przegląd i aplikacje</button>
+          <button onclick="switchDomainTab('ssl', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Certyfikat SSL</button>
           <button onclick="switchDomainTab('db', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Bazy danych</button>
           <button onclick="switchDomainTab('dns', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Strefa DNS</button>
           <button onclick="switchDomainTab('email', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Poczta e-mail</button>
           <button onclick="switchDomainTab('ftp', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Konta FTP</button>
         </div>
 
+        <!-- Overview -->
+        <div id="dtab-overview" class="dtab-view space-y-4">
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+            <div class="flex justify-between items-center mb-4">
+              <div><div class="text-sm font-semibold text-white">Zajęte miejsce</div><div id="siteRoot" class="text-xs text-zinc-500 font-mono mt-0.5"></div></div>
+              <button onclick="refreshSiteUsage()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Przelicz</button>
+            </div>
+            <div id="siteUsage" class="text-sm text-zinc-500">Liczenie…</div>
+          </div>
+          <div id="siteAppCard"></div>
+          <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+            <div class="text-sm font-semibold text-white">Zainstaluj aplikację na tej stronie</div>
+            <p class="text-xs text-zinc-500 mt-0.5 mb-4">Panel sam utworzy bazę danych z bezpiecznym hasłem, pobierze najnowszą wersję i ustawi uprawnienia. Folder strony musi być pusty.</p>
+            <div id="siteAppGallery" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+          </div>
+        </div>
+
         <!-- SSL -->
-        <div id="dtab-ssl" class="dtab-view bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+        <div id="dtab-ssl" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <span class="text-sm font-medium text-white">Certyfikaty SSL dla <span class="active-domain-label text-zinc-100"></span></span>
             <div class="flex gap-2">
@@ -778,7 +796,7 @@
           h: `<form onsubmit="createDomain(event)" class="space-y-3">
                 <input id="newDomainInput" type="text" placeholder="np. twojadomena.pl" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <select id="newDomainPreset" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
-                  <option value="wordpress">WordPress + SSL</option><option value="joomla">Joomla + SSL</option><option value="laravel">Laravel + SSL</option><option value="nextjs">Next.js + SSL</option><option value="nodejs">Node.js + SSL</option><option value="php">Czyste PHP + SSL</option><option value="static">Pusta strona HTML + SSL</option>
+                  <option value="wordpress">WordPress + SSL</option><option value="woocommerce">Sklep WooCommerce + SSL</option><option value="prestashop">Sklep PrestaShop + SSL</option><option value="opencart">Sklep OpenCart + SSL</option><option value="joomla">Joomla + SSL</option><option value="laravel">Laravel + SSL</option><option value="nextjs">Next.js + SSL</option><option value="nodejs">Node.js + SSL</option><option value="php">Czyste PHP + SSL</option><option value="static">Pusta strona HTML + SSL</option>
                 </select>
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz</button>
               </form>`
@@ -899,7 +917,93 @@
       document.getElementById('backBtn').classList.remove('hidden');
       document.getElementById('pageTitle').textContent = domain;
       document.querySelectorAll('.active-domain-label').forEach(el => el.textContent = domain);
+      switchDomainTab('overview', document.getElementById('dtabOverviewBtn'));
+      loadSiteOverview();
       loadDNSZone();
+    }
+
+    let siteApps = null, sitePoll = null;
+    const APP_ICON_BG = { 'Sklep': 'bg-violet-500/15 text-violet-400', 'Strona / blog': 'bg-sky-500/15 text-sky-400', 'Strona / CMS': 'bg-sky-500/15 text-sky-400' };
+
+    async function loadSiteOverview() {
+      const domain = activeDomain;
+      clearTimeout(sitePoll);
+      try {
+        if (!siteApps) { const ra = await fetch('/api/sites/apps'); siteApps = (await readJson(ra)).apps || []; }
+        const res = await fetch(`/api/sites/${encodeURIComponent(domain)}`);
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd odczytu strony'));
+        if (domain !== activeDomain) return;
+        document.getElementById('siteRoot').textContent = d.root;
+        const u = d.usage;
+        const parts = [['Pliki strony', u.files, 'bg-blue-500'], ['Bazy danych', u.databases, 'bg-emerald-500'], ['Poczta', u.mail, 'bg-amber-500']];
+        const total = Math.max(u.total, 1);
+        document.getElementById('siteUsage').innerHTML = `
+          <div class="flex items-baseline gap-2"><span class="text-2xl font-semibold text-white">${fmtBytes(u.total)}</span><span class="text-xs text-zinc-500">łącznie · zmierzono ${escapeHtml(u.measured_at)}</span></div>
+          <div class="flex h-2.5 mt-3 rounded-full overflow-hidden bg-zinc-500/20 gap-0.5">${parts.filter(p => p[1] > 0).map(p => `<div class="${p[2]}" style="width:${Math.max(p[1] / total * 100, 1)}%" title="${p[0]}: ${fmtBytes(p[1])}"></div>`).join('')}</div>
+          <div class="grid grid-cols-3 gap-3 mt-3">${parts.map(p => `<div><div class="flex items-center gap-1.5 text-xs text-zinc-400"><span class="w-2 h-2 rounded-sm ${p[2]}"></span>${p[0]}</div><div class="text-sm font-medium text-white mt-0.5">${fmtBytes(p[1])}</div></div>`).join('')}</div>`;
+
+        const card = document.getElementById('siteAppCard');
+        const job = d.job || {};
+        const appName = id => (siteApps.find(a => a.id === id) || {}).name || id;
+        if (job.state === 'running') {
+          card.innerHTML = `<div class="bg-sky-500/10 border border-sky-500/30 rounded-xl p-5 text-sm text-sky-300">Instalowanie: <b>${escapeHtml(appName(job.app))}</b> (od ${escapeHtml(job.started)}). Pobieranie i konfiguracja trwa zwykle 1–3 minuty…</div>`;
+          sitePoll = setTimeout(() => { if (activeDomain === domain && !document.getElementById('view-domain-workspace').classList.contains('hidden')) loadSiteOverview(); }, 4000);
+        } else if (job.state === 'error') {
+          card.innerHTML = `<div class="bg-red-500/10 border border-red-500/30 rounded-xl p-5"><div class="text-sm font-semibold text-red-400">Instalacja ${escapeHtml(appName(job.app))} nie powiodła się</div><div class="text-xs text-red-300 whitespace-pre-wrap mt-2">${escapeHtml(job.error)}</div></div>`;
+        } else card.innerHTML = '';
+        const rec = d.app;
+        if (rec && job.state !== 'running') {
+          const db = rec.db || {};
+          card.innerHTML += `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 ${job.state === 'error' ? 'mt-4' : ''}">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div><div class="text-sm font-semibold text-white">${escapeHtml(rec.app_name)} <span class="ml-1 px-2 py-0.5 rounded text-[11px] bg-emerald-500/15 text-emerald-400">zainstalowano ${escapeHtml(rec.installed_at)}</span></div>
+              <p class="text-xs text-zinc-400 mt-1">${escapeHtml(rec.wizard)}</p></div>
+              <a href="http://${escapeHtml(domain)}/" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Otwórz stronę ↗</a>
+            </div>
+            <div class="mt-4 rounded-lg border border-zinc-800 divide-y divide-zinc-800 text-sm">
+              ${[['Serwer bazy', db.host], ['Nazwa bazy', db.name], ['Użytkownik bazy', db.user]].map(([k, v]) => `<div class="flex justify-between px-4 py-2"><span class="text-zinc-400 text-xs">${k}</span><span class="font-mono text-xs text-white">${escapeHtml(v)}</span></div>`).join('')}
+              <div class="flex justify-between items-center px-4 py-2"><span class="text-zinc-400 text-xs">Hasło bazy</span>
+                <span class="flex items-center gap-2"><span id="siteDbPass" data-pass="${escapeHtml(db.password)}" class="font-mono text-xs text-white">••••••••••••</span>
+                <button onclick="toggleSitePass(this)" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Pokaż</button>
+                <button onclick="navigator.clipboard.writeText(document.getElementById('siteDbPass').dataset.pass); showAlert('Skopiowano hasło')" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span></div>
+            </div>
+            ${(rec.notes || []).length ? `<ul class="mt-3 text-xs text-zinc-400 list-disc pl-5 space-y-1">${rec.notes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
+          </div>`;
+        }
+        const busy = job.state === 'running';
+        document.getElementById('siteAppGallery').innerHTML = siteApps.map(a => `
+          <div class="border border-zinc-800 rounded-lg p-4 flex flex-col justify-between">
+            <div><div class="flex items-center gap-2"><span class="font-medium text-white text-sm">${escapeHtml(a.name)}</span><span class="px-1.5 py-0.5 rounded text-[10px] ${APP_ICON_BG[a.kind] || 'bg-zinc-500/15 text-zinc-400'}">${escapeHtml(a.kind)}</span></div>
+            <p class="text-xs text-zinc-400 mt-1">${escapeHtml(a.desc)}</p></div>
+            <button onclick="installSiteApp(${jsArg(domain)}, ${jsArg(a.id)}, ${jsArg(a.name)})" ${busy || rec ? 'disabled' : ''} class="mt-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-white">${rec && rec.app === a.id ? 'Zainstalowane' : 'Instaluj'}</button>
+          </div>`).join('');
+      } catch (err) {
+        document.getElementById('siteUsage').innerHTML = `<span class="text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</span>`;
+      }
+    }
+
+    function toggleSitePass(btn) {
+      const el = document.getElementById('siteDbPass');
+      const shown = btn.textContent === 'Ukryj';
+      el.textContent = shown ? '••••••••••••' : el.dataset.pass;
+      btn.textContent = shown ? 'Pokaż' : 'Ukryj';
+    }
+
+    async function refreshSiteUsage() {
+      try { await api(`/api/sites/${encodeURIComponent(activeDomain)}/usage/refresh`, {}); } catch (_) {}
+      document.getElementById('siteUsage').innerHTML = '<span class="text-sm text-zinc-500">Liczenie…</span>';
+      loadSiteOverview();
+    }
+
+    async function installSiteApp(domain, app, name) {
+      if (!confirm(`Zainstalować ${name} na ${domain}?\n\nPanel utworzy nową bazę danych i wgra pliki do folderu strony.`)) return;
+      try {
+        await api(`/api/sites/${encodeURIComponent(domain)}/install`, { app });
+        showAlert(`Instalowanie ${name} na ${domain}…`);
+        if (activeDomain !== domain || document.getElementById('view-domain-workspace').classList.contains('hidden')) openDomain(domain);
+        else loadSiteOverview();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     function switchDomainTab(tab, btn) {
@@ -1115,7 +1219,12 @@
         const d = await readJson(res);
         if (!res.ok) throw new Error(errText(d, 'Błąd'));
         const installedNames = new Set(d.components.filter(c => c.installed).map(c => c.name));
-        document.getElementById('appStoreGroups').innerHTML = Object.entries(APP_GROUPS).map(([g, title]) => `
+        if (!siteApps) { const ra = await fetch('/api/sites/apps'); siteApps = (await readJson(ra)).apps || []; }
+        const sitesHtml = `<div><h3 class="text-sm font-semibold text-white mb-1">Aplikacje dla stron</h3><p class="text-xs text-zinc-500 mb-3">Instalowane na wybranej domenie — razem z bazą danych.</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${siteApps.map(a => `<div class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+            <div><div class="flex items-center gap-2"><span class="font-semibold text-white">${escapeHtml(a.name)}</span><span class="px-1.5 py-0.5 rounded text-[10px] ${APP_ICON_BG[a.kind] || ''}">${escapeHtml(a.kind)}</span></div><p class="text-xs text-zinc-400 mt-1">${escapeHtml(a.desc)}</p></div>
+            <div class="mt-4"><button onclick="pickDomainForApp(${jsArg(a.id)}, ${jsArg(a.name)})" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Instaluj na domenie…</button></div></div>`).join('')}</div></div>`;
+        document.getElementById('appStoreGroups').innerHTML = sitesHtml + Object.entries(APP_GROUPS).map(([g, title]) => `
           <div><h3 class="text-sm font-semibold text-white mb-3">${title}</h3>
           <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${d.components.filter(c => c.group === g).map(c => {
             const blocked = !c.installed && c.conflicts.find(n => installedNames.has(n));
@@ -1133,6 +1242,20 @@
         clearTimeout(appStorePoll);
         if (d.components.some(c => c.job === 'running')) appStorePoll = setTimeout(() => { if (!document.getElementById('view-appstore').classList.contains('hidden')) loadAppStore(); }, 4000);
       } catch (err) { document.getElementById('appStoreGroups').innerHTML = `<div class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</div>`; }
+    }
+
+    async function pickDomainForApp(app, name) {
+      let list = [];
+      try { const res = await fetch('/api/domains'); list = (await readJson(res)).domains || []; } catch (_) {}
+      document.getElementById('modalTitle').textContent = `Instaluj ${name}`;
+      document.getElementById('modalBody').innerHTML = list.length ? `
+        <form onsubmit="event.preventDefault(); closeModal(); installSiteApp(document.getElementById('appDomain').value, ${jsArg(app)}, ${jsArg(name)})" class="space-y-3">
+          <label class="block text-xs text-zinc-400">Na której domenie?
+            <select id="appDomain" class="mt-1 w-full px-3 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">${list.map(d => `<option>${escapeHtml(d)}</option>`).join('')}</select></label>
+          <p class="text-xs text-zinc-500">Folder strony musi być pusty. Strona statyczna zostanie przełączona na PHP.</p>
+          <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Instaluj</button>
+        </form>` : '<p class="text-sm text-zinc-400">Najpierw utwórz domenę w zakładce „Strony i Domeny”.</p>';
+      document.getElementById('appModal').classList.remove('hidden');
     }
 
     async function installComponent(id) {
