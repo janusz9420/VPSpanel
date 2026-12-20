@@ -122,17 +122,33 @@ def purge_domain(domain: str) -> List[str]:
         notes.append(f"Usunięto folder danych {data}")
     if site.get("db"):
         notes.append(siteapps._drop_db(site["db"]))
+    # databases created in "Bazy danych" for this site
+    from app.routers import databases
+    for db in databases.forget_domain(domain):
+        if db["engine"] in ("mysql", "mariadb", "postgresql"):
+            notes.append(siteapps._drop_db(db))
+        else:
+            notes.append(f"Baza {db['name']} ({db['engine']}) nie jest usuwana automatycznie — usuń ją ręcznie")
 
     # SFTP/FTP accounts of this site
+    from app import sshkeys
     for acc in _ftp_accounts(domain):
         try:
             sftp.disable(acc["username"])
         except Exception:  # noqa: BLE001
             pass
+        sshkeys.forget(acc["username"])
         quotas.set_ftp_block(acc["username"], False)
         run_cmd(["pkill", "-u", acc["username"]])
         r = run_cmd(["userdel", acc["username"]])
         notes.append(f"Usunięto konto SFTP {acc['username']}" if r.ok else f"Nie udało się usunąć konta {acc['username']}: {cmd_error(r)[:150]}")
+
+    # SFTP folders left by accounts that are already gone
+    if sftp.SFTP_ROOT.is_dir():
+        for jail in sftp.SFTP_ROOT.iterdir():
+            if (jail / domain).exists() and not _user_exists(jail.name):
+                sftp.disable(jail.name)
+                notes.append(f"Usunięto folder SFTP po koncie {jail.name}")
 
     # nginx, certificate
     (NGINX_ENABLED / domain).unlink(missing_ok=True)
@@ -152,9 +168,13 @@ def purge_domain(domain: str) -> List[str]:
             shutil.rmtree(home, ignore_errors=True)
         notes.append(f"Usunięto pliki strony i użytkownika systemowego {site_user}"
                      if not home.exists() else f"Nie udało się usunąć {home}: {cmd_error(r)[:150]}")
-    if root and root.exists() and _safe_site_dir(root, domain) and not any(r == root for r in other_roots):
-        shutil.rmtree(root, ignore_errors=True)
-        notes.append(f"Usunięto folder strony {root}")
+    folders = [root] if root else []
+    if HOME_DIR.is_dir():  # also any leftover /home/<user>/htdocs/<domain> of an older deletion
+        folders += [d for d in HOME_DIR.glob(f"*/htdocs/{domain}") if d != root]
+    for folder in folders:
+        if folder.exists() and _safe_site_dir(folder, domain) and not any(r == folder for r in other_roots):
+            shutil.rmtree(folder, ignore_errors=True)
+            notes.append(f"Usunięto folder strony {folder}")
 
     # mailboxes and DNS zone kept by the panel
     from app.routers.email import VIRTUAL_MAILBOX_FILE
@@ -179,6 +199,67 @@ def purge_domain(domain: str) -> List[str]:
     remove_domain_everywhere(domain)
     siteapps.remove_site(domain)
     return [n for n in notes if n]
+
+
+def find_leftovers() -> List[dict]:
+    """What is left of sites that are no longer in the panel (deleted before the panel
+    cleaned up everything): SFTP accounts, site folders, app records, databases."""
+    from app import sftp, siteapps
+    from app.routers import databases
+    known = set(site_names())
+    found: dict = {}
+
+    def add(domain: str, item: str) -> None:
+        try:
+            domain = validate_domain(domain)
+        except ValueError:
+            return
+        if domain not in known:
+            found.setdefault(domain, []).append(item)
+
+    if PASSWD_FILE.exists():
+        for line in PASSWD_FILE.read_text(encoding="utf-8", errors="replace").splitlines():
+            p = line.split(":")
+            if len(p) >= 7 and p[6] == "/usr/sbin/nologin" and "/htdocs/" in p[5]:
+                add(Path(p[5]).name, f"Konto SFTP {p[0]}")
+    if HOME_DIR.is_dir():
+        for htdocs in HOME_DIR.glob("*/htdocs"):
+            for d in htdocs.iterdir() if htdocs.is_dir() else []:
+                if d.is_dir():
+                    add(d.name, f"Folder strony {d}")
+    for domain, rec in siteapps.load_sites().items():
+        add(domain, "Wpis aplikacji " + (rec.get("app") or "") + (f" (baza {rec['db'].get('name')})" if rec.get("db") else ""))
+    for db in databases.load_registry().values():
+        add(db.get("domain", ""), f"Baza {db.get('name')} ({db.get('engine')})")
+    if sftp.SFTP_ROOT.is_dir():
+        for jail in sftp.SFTP_ROOT.iterdir():
+            for target in (jail.iterdir() if jail.is_dir() else []):
+                add(target.name, f"Folder SFTP {target}")
+    return [{"domain": d, "items": sorted(set(items))} for d, items in sorted(found.items())]
+
+
+@router.get("/leftovers/list")
+def leftovers(request: Request):
+    require_admin(request)
+    return {"leftovers": find_leftovers()}
+
+
+class LeftoverClean(BaseModel):
+    domain: str
+
+
+@router.post("/leftovers/clean")
+def clean_leftovers(payload: LeftoverClean, request: Request):
+    require_admin(request)
+    try:
+        domain = validate_domain(payload.domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if domain in site_names():
+        raise HTTPException(status_code=400, detail=f"{domain} jest wciąż stroną w panelu — usuń ją zwykłym „Usuń”")
+    if not any(x["domain"] == domain for x in find_leftovers()):
+        raise HTTPException(status_code=404, detail=f"Brak pozostałości po {domain}")
+    return {"status": "cleaned", "domain": domain, "notes": purge_domain(domain)}
 
 
 @router.delete("/{domain}")

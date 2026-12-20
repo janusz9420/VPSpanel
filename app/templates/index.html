@@ -181,6 +181,8 @@
           </div>
         </div>
 
+        <div id="leftoversBox" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"></div>
+
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <table class="w-full text-left text-sm">
             <thead class="bg-[#09090b] text-xs text-zinc-400 border-b border-zinc-800 uppercase tracking-wider">
@@ -1012,6 +1014,11 @@
                 <input id="dbName" type="text" placeholder="Nazwa bazy" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="dbUser" type="text" placeholder="Użytkownik" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="dbPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <label class="block text-xs text-zinc-400">Strona, do której należy baza <span class="text-zinc-500">(usunięcie strony usunie też bazę)</span>
+                  <select id="dbDomain" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                    <option value="">— żadna (zostaje po usunięciu stron) —</option>
+                    ${knownDomains.map(d => `<option value="${escapeHtml(d)}" ${d === activeDomain ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
+                  </select></label>
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz bazę</button>
               </form>`
         },
@@ -1088,6 +1095,13 @@
       title.textContent = forms[type].t;
       body.innerHTML = forms[type].h;
       modal.classList.remove('hidden');
+      if (type === 'db' && !knownDomains.length) {  // opened before the site list was loaded
+        fetch('/api/domains').then(r => r.json()).then(d => {
+          knownDomains = d.domains || [];
+          const sel = document.getElementById('dbDomain');
+          if (sel) sel.insertAdjacentHTML('beforeend', knownDomains.map(x => `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`).join(''));
+        }).catch(() => {});
+      }
     }
 
     function hideAlert() {
@@ -1759,6 +1773,32 @@
       }
     }
 
+    let knownDomains = [];
+    async function loadLeftovers() {
+      const box = document.getElementById('leftoversBox');
+      if (!box || !me || me.role !== 'admin') return;
+      try {
+        const res = await fetch('/api/domains/leftovers/list'); const d = await readJson(res);
+        const list = (res.ok && d.leftovers) || [];
+        box.classList.toggle('hidden', !list.length);
+        if (!list.length) return;
+        box.innerHTML = `<div class="text-sm font-semibold text-amber-300">Pozostałości po usuniętych stronach</div>
+          <div class="text-xs text-zinc-400 mt-0.5 mb-2">Te strony zostały usunięte wcześniej, ale na serwerze zostały po nich konta, pliki lub bazy.</div>
+          <ul class="divide-y divide-zinc-800">` + list.map(x => `<li class="py-2 flex justify-between items-start gap-3">
+            <div class="min-w-0"><div class="text-sm text-white font-medium">${escapeHtml(x.domain)}</div>
+              <div class="text-xs text-zinc-400">${x.items.map(escapeHtml).join('<br>')}</div></div>
+            <button onclick="cleanLeftovers(${jsArg(x.domain)})" class="shrink-0 px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń wszystko</button></li>`).join('') + '</ul>';
+      } catch (_) {}
+    }
+    async function cleanLeftovers(domain) {
+      if (!confirm(`Usunąć wszystko, co zostało po ${domain}?\n\nKonta SFTP, pliki strony i bazy danych zostaną skasowane na zawsze (kopie zapasowe zostają).`)) return;
+      try {
+        const d = await api('/api/domains/leftovers/clean', { domain });
+        showAlert(`Wyczyszczono ${domain}.` + (d.notes && d.notes.length ? ' ' + d.notes.join(' · ') : ''));
+        loadLeftovers();
+      } catch (err) { showAlert(err.message, true); }
+    }
+
     async function loadDomains() {
       const tbody = document.getElementById('domainsTableBody');
       let list = [];
@@ -1767,6 +1807,8 @@
         const data = await readJson(res);
         list = data.domains || [];
       } catch (_) {}
+      knownDomains = list;
+      loadLeftovers();
       if (!list.length) {
         tbody.innerHTML = `<tr><td colspan="5" class="px-6 py-6 text-center text-sm text-zinc-500">Brak domen. Kliknij „+ Utwórz domenę”.</td></tr>`;
         return;
@@ -1891,6 +1933,7 @@
           db_name: document.getElementById('dbName').value,
           username: document.getElementById('dbUser').value,
           password: document.getElementById('dbPass').value,
+          domain: document.getElementById('dbDomain').value,
         });
         closeModal();
         showAlert(`Utworzono bazę ${data.database}`);

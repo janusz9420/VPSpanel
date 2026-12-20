@@ -107,6 +107,8 @@ The **Logi i Monitoring** tab:
 
 **Wyczyść statystyki** (clear statistics, Logs and Monitoring → Statistics): counting starts from zero at the moment of the click, so you see who is attacking now. The logs on the server stay, and "Pokaż pełny okres" goes back to the full range. E-mail alerts keep working as before.
 
+**Databases and sites:** when creating a database in "Bazy danych" you pick the site it belongs to (the open one by default). Deleting the site then deletes its MySQL/MariaDB/PostgreSQL databases too. **Leftovers of deleted sites:** if SFTP accounts, folders, app records or databases of sites no longer in the panel are still on the server (e.g. deleted with an older version), the sites tab lists them in a yellow box with a "Usuń wszystko" (delete everything) button.
+
 ## SSH keys
 Log in with a key instead of a password — for the administrator (the root account: Settings → "Klucze SSH") and for each client on their own SFTP accounts (Sites and Domains → site → SFTP accounts → "Klucze SSH"). Paste your own public key (`.pub`) or click "Wygeneruj i pobierz" (generate and download): the panel creates an ed25519 key (optionally with a password), adds its public half right away and offers the private key for download — once only, the server does not keep it. The window shows the command (`sftp -i file login@domain`) and the FileZilla/WinSCP settings. SFTP account keys are kept in `/etc/ssh/vps-panel-keys/` (outside the site folders), root's in `/root/.ssh/authorized_keys`. "Wyłącz logowanie hasłem" (turn off password login) is available only once the account has a key, and the panel refuses to delete the last key while the password is off. A client sees and changes only the accounts of their own sites.
 

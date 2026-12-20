@@ -107,6 +107,8 @@ Zakładka **Logi i Monitoring**:
 
 **Wyczyść statystyki** (Logi i Monitoring → Statystyki): liczenie zaczyna się od zera od chwili kliknięcia, żeby było widać, kto atakuje teraz. Logi na serwerze zostają, a „Pokaż pełny okres” wraca do całego zakresu. Alerty e-mail działają dalej normalnie.
 
+**Bazy danych a strony:** tworząc bazę w zakładce „Bazy danych”, wybierasz stronę, do której należy (domyślnie otwartą). Usunięcie strony usuwa wtedy także jej bazy MySQL/MariaDB/PostgreSQL. **Pozostałości po usuniętych stronach:** jeśli na serwerze zostały konta SFTP, foldery, wpisy aplikacji albo bazy po stronach, których nie ma już w panelu (np. usuniętych starszą wersją), zakładka stron pokazuje je w żółtej ramce z przyciskiem „Usuń wszystko”.
+
 ## Klucze SSH
 Logowanie kluczem zamiast hasła — dla administratora (konto root: Ustawienia → „Klucze SSH”) i dla każdego klienta do jego kont SFTP (Strony i Domeny → strona → konta SFTP → „Klucze SSH”). Można wkleić własny klucz publiczny (`.pub`) albo kliknąć „Wygeneruj i pobierz”: panel tworzy klucz ed25519 (opcjonalnie z hasłem), od razu dodaje jego publiczną część i daje do pobrania klucz prywatny — tylko raz, serwer go nie przechowuje. Okno podpowiada polecenie (`sftp -i plik login@domena`) i ustawienia FileZilli/WinSCP. Klucze kont SFTP leżą w `/etc/ssh/vps-panel-keys/` (poza folderami stron), roota w `/root/.ssh/authorized_keys`. „Wyłącz logowanie hasłem” jest dostępne dopiero, gdy konto ma klucz; panel nie pozwoli też usunąć ostatniego klucza, gdy hasło jest wyłączone. Klient widzi i zmienia tylko konta swoich stron.
 

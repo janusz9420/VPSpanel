@@ -1,8 +1,39 @@
+import json as _json
+import threading
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app.system import cmd_error, run_cmd, validate_identifier
-from app.users import require_own_prefix
+from app.system import cmd_error, run_cmd, validate_domain, validate_identifier
+from app.users import CONFIG_DIR, _write_private, require_domain, require_own_prefix
+
+# which site a database belongs to, so deleting the site deletes its databases too
+DB_REGISTRY = CONFIG_DIR / "databases.json"
+_reg_lock = threading.Lock()
+
+
+def load_registry() -> dict:
+    try:
+        return _json.loads(DB_REGISTRY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _register(name: str, engine: str, user: str, domain: str) -> None:
+    with _reg_lock:
+        reg = load_registry()
+        reg[f"{engine}:{name}"] = {"name": name, "engine": engine, "user": user, "domain": domain}
+        _write_private(DB_REGISTRY, _json.dumps(reg, indent=2))
+
+
+def forget_domain(domain: str) -> list:
+    """Take the domain's databases out of the registry and return them."""
+    with _reg_lock:
+        reg = load_registry()
+        mine = [v for v in reg.values() if v.get("domain") == domain]
+        if mine:
+            _write_private(DB_REGISTRY, _json.dumps({k: v for k, v in reg.items() if v.get("domain") != domain}, indent=2))
+    return mine
 
 router = APIRouter(prefix="/api/databases", tags=["databases"])
 
@@ -25,6 +56,7 @@ class DatabaseCreate(BaseModel):
     db_name: str
     username: str
     password: str
+    domain: str = ""  # the site it belongs to ("" = none): deleted together with the site
 
 
 @router.get("/engines")
@@ -91,6 +123,14 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         raise HTTPException(status_code=400, detail=str(e))
     if request is not None:
         require_own_prefix(request, db_name, username)
+    site = ""
+    if payload.domain.strip():
+        try:
+            site = validate_domain(payload.domain.strip())
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if request is not None:
+            require_domain(request, site)
 
     if not payload.password or any(c in payload.password for c in "\r\n\x00"):
         raise HTTPException(status_code=400, detail="Password must not be empty or contain newlines")
@@ -139,7 +179,9 @@ def create_database(payload: DatabaseCreate, request: Request = None):
 
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res, f"Tworzenie bazy ({engine})"))
-    return {"status": "created", "engine": engine, "database": db_name, "user": username}
+    if site:
+        _register(db_name, engine, username, site)
+    return {"status": "created", "engine": engine, "database": db_name, "user": username, "domain": site}
 
 
 import json
