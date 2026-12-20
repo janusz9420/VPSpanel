@@ -191,6 +191,32 @@ def send(to: List[str], subject: str, body: str) -> None:
             pass
 
 
+def _hint(e: Exception, port: int, security: str) -> str:
+    """What most likely went wrong, in words the admin can act on."""
+    text = f"{type(e).__name__} {e}".lower()
+    if isinstance(e, smtplib.SMTPAuthenticationError) or "authentication" in text or "535" in text:
+        return ("Serwer odrzucił login lub hasło. Login to zwykle pełny adres skrzynki; "
+                "w Gmailu potrzebne jest hasło aplikacji, a skrzynka musi już istnieć u dostawcy.")
+    if (security == "starttls" and port == 465) or (security == "ssl" and port == 587) \
+            or "wrong_version_number" in text or "wrong version number" in text or "unexpected eof" in text:
+        return "Szyfrowanie nie pasuje do portu: port 465 = SSL/TLS, port 587 = STARTTLS."
+    if isinstance(e, smtplib.SMTPSenderRefused) or "553" in text:
+        return "Serwer nie pozwala wysyłać z tego adresu nadawcy — ustaw nadawcę na adres skrzynki, którą się logujesz."
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return "Serwer odrzucił adres odbiorcy — sprawdź, czy jest wpisany poprawnie."
+    if "certificate" in text:
+        return "Certyfikat serwera poczty się nie zgadza — sprawdź, czy adres serwera jest dokładnie taki, jak podaje dostawca."
+    if isinstance(e, (TimeoutError, ConnectionRefusedError)) or "timed out" in text or "refused" in text:
+        return (f"Brak połączenia z serwerem na porcie {port}. Sprawdź adres serwera i port; "
+                "jeśli to port 25, operator najpewniej go blokuje — użyj 587 albo 465.")
+    if "name or service not known" in text or "getaddrinfo" in text or "nodename" in text:
+        return "Nie ma takiego serwera poczty — sprawdź pisownię adresu serwera."
+    return ""
+
+
 def describe_error(e: Exception) -> str:
     s = load_smtp()
-    return f"Nie udało się wysłać e-maila przez {s.get('host')}:{s.get('port')}\n{type(e).__name__}: {e}"
+    port, security = int(s.get("port") or 25), s.get("security", "none")
+    hint = _hint(e, port, security)
+    return (f"Nie udało się wysłać e-maila przez {s.get('host')}:{port}" + (f"\n{hint}" if hint else "")
+            + f"\n{type(e).__name__}: {e}")

@@ -597,14 +597,17 @@
           <form onsubmit="saveSmtp(event)" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
             <div>
               <h3 class="text-sm font-semibold text-white">Wysyłka e-maili (SMTP)</h3>
-              <p class="text-xs text-zinc-500 mt-1">Używana do danych dostępowych dla klientów, ostrzeżeń o limitach i alarmów o atakach. Wiele firm hostingowych blokuje port 25 — wtedy podaj SMTP skrzynki, np. Gmail (smtp.gmail.com, 587, STARTTLS, hasło aplikacji).</p>
+              <p class="text-xs text-zinc-500 mt-1"><span>Używana do danych dostępowych dla klientów, ostrzeżeń o limitach i alarmów o atakach.</span> <span>Wybierz dostawcę poczty — serwer, port i szyfrowanie wpiszą się same; zostaje login i hasło skrzynki.</span></p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <label class="block text-xs text-zinc-400 md:col-span-2">Serwer<input id="smHost" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+              <label class="block text-xs text-zinc-400 md:col-span-3">Dostawca poczty
+                <select id="smProvider" onchange="smtpPickProvider()" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"></select>
+                <span id="smProviderTip" class="block mt-1 text-[11px] text-zinc-500"></span></label>
+              <label class="block text-xs text-zinc-400 md:col-span-2">Serwer<input id="smHost" oninput="smtpSyncProvider()" type="text" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
               <label class="block text-xs text-zinc-400">Port<input id="smPort" type="number" min="1" max="65535" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
               <label class="block text-xs text-zinc-400">Szyfrowanie
-                <select id="smSecurity" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="none">Brak</option><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option></select></label>
-              <label class="block text-xs text-zinc-400">Login SMTP<input id="smUser" type="text" autocomplete="off" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
+                <select id="smSecurity" onchange="smtpSecurityChanged()" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"><option value="none">Brak</option><option value="starttls">STARTTLS (587)</option><option value="ssl">SSL/TLS (465)</option></select></label>
+              <label class="block text-xs text-zinc-400">Login SMTP<input id="smUser" type="text" autocomplete="off" placeholder="pełny adres, np. panel@twojadomena.pl" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
               <label class="block text-xs text-zinc-400">Hasło SMTP<input id="smPass" type="password" autocomplete="new-password" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
               <label class="block text-xs text-zinc-400 md:col-span-3">Nadawca (opcjonalnie)<input id="smSender" type="text" placeholder="panel@twojadomena.pl" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" /></label>
             </div>
@@ -1172,6 +1175,7 @@
         const sm = d.smtp;
         document.getElementById('smHost').value = sm.host; document.getElementById('smPort').value = sm.port;
         document.getElementById('smSecurity').value = sm.security; document.getElementById('smUser').value = sm.username;
+        smtpFillProviders();
         document.getElementById('smPass').value = ''; document.getElementById('smPass').placeholder = sm.has_password ? '•••••• (zapisane — wpisz, by zmienić)' : '';
         document.getElementById('smSender').value = sm.sender;
         const sel = document.getElementById('tplKey');
@@ -1232,6 +1236,43 @@
       try { showAlert('Wysyłanie przykładu…'); await api(`/api/mail/templates/${curTpl().key}/test`, { to }); showAlert(`Wysłano przykład na ${to} (zapisana wersja szablonu).`); }
       catch (err) { showAlert(err.message, true); }
     }
+    // Ready-made settings: picking a provider fills in server, port and encryption
+    const SMTP_PROVIDERS = [
+      { id: 'custom', name: 'Własne ustawienia' },
+      { id: 'ovh', name: 'OVH (poczta w domenie: MX Plan / Email Pro)', host: 'ssl0.ovh.net', port: 465, security: 'ssl', tip: 'Login: pełny adres skrzynki założonej w OVH (Web Cloud → E-maile). Hasło: hasło tej skrzynki.' },
+      { id: 'ovh-zimbra', name: 'OVH Zimbra', host: 'smtp.mail.ovh.net', port: 465, security: 'ssl', tip: 'Login: pełny adres skrzynki Zimbra w OVH. Hasło: hasło tej skrzynki.' },
+      { id: 'gmail', name: 'Gmail / Google Workspace', host: 'smtp.gmail.com', port: 587, security: 'starttls', tip: 'Login: adres Gmail. Hasło: hasło aplikacji (Konto Google → Bezpieczeństwo → Hasła do aplikacji), nie zwykłe hasło.' },
+      { id: 'm365', name: 'Microsoft 365 / Outlook', host: 'smtp.office365.com', port: 587, security: 'starttls', tip: 'Login: pełny adres. W Microsoft 365 administrator musi włączyć „Authenticated SMTP” dla tej skrzynki.' },
+      { id: 'zoho', name: 'Zoho Mail (UE)', host: 'smtp.zoho.eu', port: 465, security: 'ssl', tip: 'Login: pełny adres Zoho. Przy włączonym 2FA użyj hasła aplikacji.' },
+      { id: 'local', name: 'Ten serwer (bez logowania)', host: 'localhost', port: 25, security: 'none', tip: 'Tylko gdy na serwerze działa własny serwer poczty. Z domowego łącza maile zwykle trafiają do spamu.' },
+    ];
+    const SMTP_PORTS = { none: 25, starttls: 587, ssl: 465 };
+    function smtpFillProviders() {
+      const sel = document.getElementById('smProvider');
+      if (!sel.options.length) sel.innerHTML = SMTP_PROVIDERS.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+      smtpSyncProvider();
+    }
+    function smtpSyncProvider() {
+      const host = document.getElementById('smHost').value.trim().toLowerCase();
+      const p = SMTP_PROVIDERS.find(x => x.host && x.host === host) || SMTP_PROVIDERS[0];
+      document.getElementById('smProvider').value = p.id;
+      document.getElementById('smProviderTip').textContent = p.tip || '';
+    }
+    function smtpPickProvider() {
+      const p = SMTP_PROVIDERS.find(x => x.id === document.getElementById('smProvider').value);
+      document.getElementById('smProviderTip').textContent = (p && p.tip) || '';
+      if (!p || !p.host) return;
+      document.getElementById('smHost').value = p.host;
+      document.getElementById('smPort').value = p.port;
+      document.getElementById('smSecurity').value = p.security;
+    }
+    function smtpSecurityChanged() {
+      // move the port along with the encryption, unless a non-standard port was typed in
+      const port = document.getElementById('smPort');
+      if (!port.value || Object.values(SMTP_PORTS).includes(parseInt(port.value, 10)))
+        port.value = SMTP_PORTS[document.getElementById('smSecurity').value];
+    }
+
     async function saveSmtp(e) {
       if (e) e.preventDefault();
       const body = { host: document.getElementById('smHost').value, port: parseInt(document.getElementById('smPort').value, 10) || 25,
