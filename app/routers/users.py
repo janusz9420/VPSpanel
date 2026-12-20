@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from app.auth import (
     SESSION_COOKIE,
     SESSION_TTL,
+    IDLE_TIMEOUT,
     clear_failures,
     client_ip,
     locked_out,
@@ -115,6 +116,16 @@ def login(payload: LoginRequest, request: Request):
     return resp
 
 
+@router.post("/api/auth/ping")
+def ping(request: Request):
+    """The user did something on the page: push the idle logout back (same session end)."""
+    user = request.state.user
+    resp = JSONResponse({"status": "ok", "idle_timeout": IDLE_TIMEOUT})
+    resp.set_cookie(SESSION_COOKIE, make_session(user["username"], user.get("session_version", 1), user.get("_session_exp", 0)),
+                    max_age=SESSION_TTL, httponly=True, samesite="strict", secure=request.url.scheme == "https")
+    return resp
+
+
 @router.post("/api/auth/logout")
 def logout():
     resp = JSONResponse({"status": "logged_out"})
@@ -125,7 +136,7 @@ def logout():
 @router.get("/api/auth/me")
 def me(request: Request):
     u = current_user(request)
-    return public_view(u["username"], u)
+    return {**public_view(u["username"], u), "idle_timeout": IDLE_TIMEOUT}
 
 
 @router.post("/api/auth/lang")

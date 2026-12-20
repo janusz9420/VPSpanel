@@ -22,6 +22,7 @@
     <form id="loginForm" class="bg-[#111113] border border-zinc-800 rounded-2xl p-6 space-y-4">
       <h1 class="text-sm font-semibold text-white">Zaloguj się</h1>
       <div id="err" class="hidden p-3 rounded-lg text-sm bg-red-950/80 text-red-200 border border-red-800"></div>
+      <div id="idleNote" class="hidden p-3 rounded-lg text-sm bg-sky-950/60 text-sky-200 border border-sky-800">Wylogowano po 15 minutach bezczynności.</div>
       <label class="block text-xs text-zinc-400">Login
         <input id="username" autocomplete="username" required autofocus class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
       </label>
@@ -36,6 +37,7 @@
     </div>
   </div>
   <script>
+    if (new URLSearchParams(location.search).get('idle')) document.getElementById('idleNote').classList.remove('hidden');
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = document.getElementById('err');

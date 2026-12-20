@@ -16,6 +16,11 @@ from app.users import CONFIG_DIR, _write_private, get_user, load_users
 
 SESSION_COOKIE = "vps_session"
 SESSION_TTL = 12 * 3600
+# Logged out after this long without the user doing anything (clicks, typing). The page
+# reports activity through /api/auth/ping at most once a minute; background refreshes
+# (statistics, status) do not count. GRACE covers that minute.
+IDLE_TIMEOUT = 15 * 60
+IDLE_GRACE = 90
 SECRET_FILE = CONFIG_DIR / "secret"
 
 MAX_FAILURES = 10
@@ -30,6 +35,7 @@ USER_ALLOWED = [
     ("GET", r"/"),
     ("GET", r"/api/auth/me"),
     ("POST", r"/api/auth/logout"),
+    ("POST", r"/api/auth/ping"),
     ("POST", r"/api/auth/password"),
     ("POST", r"/api/auth/lang"),
     ("GET", r"/api/domains"),
@@ -57,7 +63,7 @@ USER_ALLOWED = [
 USER_ALLOWED_RE = [(m, re.compile(f"^{p}$")) for m, p in USER_ALLOWED]
 
 # Until the initial password is changed, only these calls are allowed.
-MUST_CHANGE_ALLOWED = {("GET", "/"), ("GET", "/api/auth/me"), ("POST", "/api/auth/password"), ("POST", "/api/auth/logout"), ("POST", "/api/auth/lang")}
+MUST_CHANGE_ALLOWED = {("GET", "/"), ("GET", "/api/auth/me"), ("POST", "/api/auth/password"), ("POST", "/api/auth/logout"), ("POST", "/api/auth/lang"), ("POST", "/api/auth/ping")}
 
 
 def _secret() -> bytes:
@@ -66,9 +72,11 @@ def _secret() -> bytes:
     return SECRET_FILE.read_text(encoding="utf-8").strip().encode()
 
 
-def make_session(username: str, session_version: int) -> str:
+def make_session(username: str, session_version: int, exp: int = 0) -> str:
+    """exp: keep the original end when the session is only refreshed by activity."""
+    now = int(time.time())
     payload = base64.urlsafe_b64encode(json.dumps(
-        {"u": username, "v": session_version, "exp": int(time.time()) + SESSION_TTL}
+        {"u": username, "v": session_version, "exp": exp or now + SESSION_TTL, "act": now}
     ).encode()).decode()
     sig = hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
     return f"{payload}.{sig}"
@@ -83,11 +91,15 @@ def read_session(token: str):
         data = json.loads(base64.urlsafe_b64decode(payload.encode()))
     except (ValueError, TypeError):
         return None
-    if data.get("exp", 0) < time.time():
+    now = time.time()
+    if data.get("exp", 0) < now:
         return None
+    if now - data.get("act", 0) > IDLE_TIMEOUT + IDLE_GRACE:
+        return None  # nothing done for too long (or a token from before the idle timeout)
     user = get_user(data.get("u", ""))
     if not user or user.get("session_version", 1) != data.get("v"):
         return None  # deleted user, or password changed / sessions revoked
+    user["_session_exp"] = int(data.get("exp", 0))
     return user
 
 

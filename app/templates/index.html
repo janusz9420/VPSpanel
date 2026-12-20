@@ -3613,12 +3613,62 @@
       i18n.set(next);
     }
 
+    // ---------- logout after inactivity ----------
+    // Activity = clicks, keys, scrolling, touch (shared by all tabs through localStorage).
+    // The server only extends the session on /api/auth/ping, so background refreshes never
+    // keep a forgotten panel logged in.
+    const IDLE_KEY = 'vpsPanelLastActive';
+    let idleLimit = 15 * 60 * 1000, lastPing = Date.now(), idleWarned = false, idleDone = false;
+    function markActive() {
+      const now = Date.now();
+      try { localStorage.setItem(IDLE_KEY, String(now)); } catch (_) {}
+      if (idleWarned) hideIdleWarning();
+      if (now - lastPing > 60 * 1000) {
+        lastPing = now;
+        fetch('/api/auth/ping', { method: 'POST' }).then(r => { if (r.status === 401) idleLogout(); }).catch(() => {});
+      }
+    }
+    function lastActive() {
+      const v = parseInt(localStorage.getItem(IDLE_KEY) || '0', 10);
+      return v || Date.now();
+    }
+    function showIdleWarning(secs) {
+      let el = document.getElementById('idleWarning');
+      if (!el) {
+        document.body.insertAdjacentHTML('beforeend', `<div id="idleWarning" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-3 rounded-xl border border-amber-500/40 bg-[#111113] shadow-2xl text-sm text-amber-200 flex items-center gap-3">
+          <span>Za <b id="idleSecs"></b> s nastąpi wylogowanie z powodu bezczynności.</span>
+          <button onclick="markActive()" class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-medium text-white">Zostań zalogowany</button></div>`);
+        el = document.getElementById('idleWarning');
+      }
+      document.getElementById('idleSecs').textContent = secs;
+      idleWarned = true;
+    }
+    function hideIdleWarning() { const el = document.getElementById('idleWarning'); if (el) el.remove(); idleWarned = false; }
+    async function idleLogout() {
+      if (idleDone) return;
+      idleDone = true;
+      try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (_) {}
+      location.href = '/login?idle=1';
+    }
+    function startIdleWatch(seconds) {
+      if (seconds) idleLimit = seconds * 1000;
+      markActive();
+      ['mousedown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(ev => window.addEventListener(ev, markActive, { passive: true, capture: true }));
+      setInterval(() => {
+        const left = Math.round((idleLimit - (Date.now() - lastActive())) / 1000);
+        if (left <= 0) idleLogout();
+        else if (left <= 60) showIdleWarning(left);
+        else if (idleWarned) hideIdleWarning();  // activity in another tab
+      }, 1000);
+    }
+
     (async function init() {
       try {
         const res = await fetch('/api/auth/me');
         if (!res.ok) { location.href = '/login'; return; }
         me = await readJson(res);
       } catch (_) { return; }
+      startIdleWatch(me.idle_timeout);
       if (me.lang && me.lang !== i18n.lang) { i18n.set(me.lang); return; }
       document.getElementById('meName').textContent = me.username;
       if (me.role !== 'admin') document.body.classList.add('role-user');
