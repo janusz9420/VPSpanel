@@ -507,6 +507,21 @@
 
       <!-- VIEW: Firewall -->
       <div id="view-firewall" class="main-view hidden space-y-4">
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-start gap-3">
+            <div class="max-w-2xl">
+              <h3 class="text-sm font-semibold text-white">Skaner bezpieczeństwa</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Sprawdza najczęstsze luki: brakujące poprawki, logowanie do SSH, zaporę, bazy danych wystawione do internetu, Fail2ban, konta bez hasła, certyfikaty, pliki z hasłami w folderach stron i ustawienia nginx/PHP. Niczego nie zmienia — mówi, co poprawić.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="secScanBtn" onclick="runSecScan()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Skanuj teraz</button>
+              <button id="lynisBtn" onclick="runLynis()" title="Ponad 200 testów; instaluje Lynis przy pierwszym użyciu, trwa kilka minut" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Pełny audyt (Lynis)</button>
+            </div>
+          </div>
+          <div id="secScanBody" class="px-5 py-4 text-sm text-zinc-500">Kliknij „Skanuj teraz” — trwa kilkanaście sekund.</div>
+          <div id="lynisBody" class="hidden px-5 pb-5"></div>
+        </div>
+
         <div id="fwStatus" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-wrap items-center gap-4">
           <span class="text-sm text-zinc-500">Ładowanie…</span>
         </div>
@@ -2254,6 +2269,78 @@
     };
     const KNOWN_PORTS = { 22: 'SSH', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 443: 'HTTPS', 3306: 'MySQL', 5432: 'PostgreSQL', 6379: 'Redis', 8080: 'VPS Panel', 27017: 'MongoDB', 21: 'FTP', 587: 'SMTP', 993: 'IMAPS', 110: 'POP3', 143: 'IMAP' };
 
+    // ---------- security scanner ----------
+    const SEC_LEVEL = {
+      critical: ['bg-red-500/15 text-red-400', '⛔ Krytyczne'],
+      warning: ['bg-amber-500/15 text-amber-400', '⚠ Do poprawy'],
+      ok: ['bg-emerald-500/15 text-emerald-400', '✓ W porządku'],
+    };
+    async function runSecScan() {
+      const btn = document.getElementById('secScanBtn'), body = document.getElementById('secScanBody');
+      btn.disabled = true; btn.textContent = 'Skanowanie…';
+      body.innerHTML = '<span class="text-zinc-400">Skanowanie… (kilkanaście sekund)</span>';
+      try {
+        const d = await api('/api/security/scan', {});
+        const c = d.counts;
+        const summary = `<div class="flex flex-wrap items-center gap-2 mb-3">
+            <span class="px-2 py-0.5 rounded text-xs ${SEC_LEVEL.critical[0]}">Krytyczne: ${c.critical}</span>
+            <span class="px-2 py-0.5 rounded text-xs ${SEC_LEVEL.warning[0]}">Do poprawy: ${c.warning}</span>
+            <span class="px-2 py-0.5 rounded text-xs ${SEC_LEVEL.ok[0]}">W porządku: ${c.ok}</span>
+            <span class="text-[11px] text-zinc-500 ml-auto">Skan: ${escapeHtml(d.time)}</span></div>`;
+        const rows = d.findings.map(f => {
+          const [cls, label] = SEC_LEVEL[f.level] || SEC_LEVEL.warning;
+          return `<li class="py-2.5 flex gap-3">
+            <span class="shrink-0 h-fit px-2 py-0.5 rounded text-[11px] whitespace-nowrap ${cls}">${label}</span>
+            <div class="min-w-0"><div class="text-sm text-white">${escapeHtml(f.title)} <span class="text-[11px] text-zinc-500">· ${escapeHtml(f.group)}</span></div>
+              ${f.detail ? `<div class="text-xs text-zinc-400 mt-0.5">${escapeHtml(f.detail)}</div>` : ''}
+              ${f.fix ? `<div class="text-xs text-zinc-300 mt-1"><span class="text-zinc-500">Jak naprawić:</span> ${escapeHtml(f.fix)}</div>` : ''}</div></li>`;
+        }).join('');
+        body.innerHTML = summary + `<ul class="divide-y divide-zinc-800">${rows}</ul>`;
+      } catch (err) { body.innerHTML = `<span class="text-red-400">${escapeHtml(err.message)}</span>`; }
+      finally { btn.disabled = false; btn.textContent = 'Skanuj ponownie'; }
+    }
+    let lynisTimer = null;
+    async function runLynis() {
+      if (!confirm('Uruchomić pełny audyt Lynis?\n\nPrzy pierwszym użyciu panel zainstaluje Lynis. Audyt trwa kilka minut i tylko czyta ustawienia — niczego nie zmienia. Wyniki są po angielsku.')) return;
+      try { renderLynis(await api('/api/security/lynis', {})); pollLynis(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+    function pollLynis() {
+      clearTimeout(lynisTimer);
+      lynisTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/security/lynis'); const d = await readJson(res);
+          renderLynis(d);
+          if (d.state === 'running') pollLynis();
+        } catch (err) { pollLynis(); }
+      }, 5000);
+    }
+    async function loadLynis() {
+      try { const res = await fetch('/api/security/lynis'); const d = await readJson(res); if (res.ok) { renderLynis(d); if (d.state === 'running') pollLynis(); } } catch (err) { /* optional */ }
+    }
+    function renderLynis(d) {
+      const el = document.getElementById('lynisBody'), btn = document.getElementById('lynisBtn');
+      btn.disabled = d.state === 'running';
+      btn.textContent = d.state === 'running' ? 'Audyt trwa…' : 'Pełny audyt (Lynis)';
+      if (d.state !== 'running' && d.state !== 'error' && !d.last) { el.classList.add('hidden'); return; }
+      el.classList.remove('hidden');
+      let html = '<div class="rounded-lg border border-zinc-800 p-4">';
+      if (d.state === 'running') html += '<div class="text-sm text-zinc-300 flex items-center gap-2"><span class="inline-block w-3 h-3 border-2 border-sky-400 border-t-transparent rounded-full animate-spin"></span> Pełny audyt Lynis trwa (kilka minut)…</div>';
+      if (d.state === 'error') html += `<div class="text-sm text-red-400">Audyt się nie udał: ${escapeHtml(d.error)}</div>`;
+      const L = d.last;
+      if (L) {
+        const idx = L.hardening_index;
+        const tone = idx == null ? 'text-white' : idx >= 75 ? 'text-emerald-400' : idx >= 60 ? 'text-amber-400' : 'text-red-400';
+        const list = (items, cls) => items.map(i => `<li class="py-1.5"><span class="font-mono text-[11px] ${cls}">${escapeHtml(i.id)}</span> <span translate="no" class="text-xs text-zinc-200">${escapeHtml(i.text)}</span>${i.detail ? ` <span translate="no" class="text-[11px] text-zinc-500">(${escapeHtml(i.detail)})</span>` : ''}</li>`).join('');
+        html += `<div class="flex flex-wrap items-baseline gap-x-6 gap-y-1 ${d.state === 'running' || d.state === 'error' ? 'mt-3' : ''}">
+            <div><span class="text-xs text-zinc-400">Wskaźnik utwardzenia (Lynis):</span> <b class="text-xl ${tone}">${idx ?? '—'}</b><span class="text-xs text-zinc-500"> / 100</span></div>
+            <div class="text-[11px] text-zinc-500">Audyt: ${escapeHtml(L.time || '')} · ostrzeżenia: ${L.warnings.length} · sugestie: ${L.suggestions.length}</div></div>
+          ${L.warnings.length ? `<div class="mt-3 text-xs font-semibold text-red-400">Ostrzeżenia</div><ul class="divide-y divide-zinc-800">${list(L.warnings, 'text-red-400')}</ul>` : ''}
+          ${L.suggestions.length ? `<details class="mt-3"><summary class="text-xs font-semibold text-amber-400 cursor-pointer">Sugestie (${L.suggestions.length})</summary><ul class="divide-y divide-zinc-800 mt-1">${list(L.suggestions, 'text-amber-400')}</ul></details>` : ''}`;
+      }
+      el.innerHTML = html + '</div>';
+    }
+
     let scanBlock = null;
     async function loadScanBlock() {
       try {
@@ -2303,7 +2390,7 @@
         if (!res.ok) throw new Error(errText(d, 'Błąd odczytu zapory'));
         fwData = d;
         renderFwStatus(); renderFwRules(); renderFwPorts();
-        loadScanBlock();
+        loadScanBlock(); loadLynis();
       } catch (err) {
         document.getElementById('fwStatus').innerHTML = `<span class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</span>`;
       }
