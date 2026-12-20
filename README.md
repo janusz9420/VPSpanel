@@ -2,17 +2,17 @@
 
 🇬🇧 **English** | 🇵🇱 [Polski](README.pl.md)
 
-A lightweight management panel for Linux servers (Ubuntu / Debian), built on **FastAPI**. One panel per server: client websites, databases, mail, FTP, backups, firewall and monitoring in one place. The panel's interface is in Polish.
+A lightweight management panel for Linux servers (Ubuntu / Debian), built on **FastAPI**. One panel per server: client websites, databases, mail, SFTP, backups, firewall and monitoring in one place. The interface is in Polish and English.
 
 ## Features
 - **Websites and domains**: a separate hosting account for every domain, automatic setup (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) and free **SSL (Let's Encrypt)**.
-- **Quick site for a client**: domain, panel account, database, FTP and an app in one step; the login details go to the client by e-mail only.
-- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations.
-- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server, Fail2ban, Certbot.
-- **Databases, DNS, mail, FTP**: MySQL/MariaDB/PostgreSQL databases, DNS zones in **Bind9**, mailboxes in **Postfix**, **FTP** accounts locked to the site's folder.
+- **Quick site for a client**: domain, panel account, database, SFTP account and an app in one step; the login details go to the client by e-mail only, in a clear graphic message with the panel's logo.
+- **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations; an app can also be removed from a site with one button.
+- **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server (optional), Fail2ban, Certbot. Every component can be **repaired** or **removed** from the panel.
+- **Databases, DNS, mail, files**: MySQL/MariaDB/PostgreSQL databases (with a button to **Adminer**), DNS zones in **Bind9**, mailboxes in **Postfix**, **SFTP** accounts locked to the site's folder.
 - **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
 - **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
-- **Server overview**: CPU, RAM, disk, plus counts of sites, users, databases, mailboxes, FTP accounts, apps and backup schedules.
+- **Server overview**: CPU, RAM, disk, plus counts of sites, users, databases, mailboxes, SFTP accounts, apps and backup schedules.
 - **Operating system**: Linux version and kernel, how long it is supported, pending updates (security ones marked), one-click install, a restart button when the system needs one, and automatic system updates (unattended-upgrades: security only or all, optional restart at a set hour).
 - **Polish and English**: the PL / EN button in the top bar switches the panel language; each account remembers its choice. E-mails to clients stay in the language of their templates.
 
@@ -39,20 +39,42 @@ In **Użytkownicy** (Users) an administrator can:
 - see who has which access and when and from where they last logged in,
 - browse the **login history** (successful and failed attempts, IP, browser).
 
-A user sees only their own domains: SSL, DNS, mail, FTP, disk usage, app installation. They can create databases and FTP accounts whose names start with `theirlogin_`.
+A user sees only their own domains: SSL, DNS, mail, SFTP, disk usage, app installation, Adminer. They can create databases and SFTP accounts whose names start with `theirlogin_`.
 
 A password set by an administrator must be **changed at first login**. After 10 failed login attempts the IP address is blocked for 5 minutes.
 
 ## Quick site for a client
-**Strony i Domeny → ⚡ Szybka strona dla klienta**: enter the domain and the client's e-mail, pick an app and a database (MySQL/MariaDB, PostgreSQL or none), and set file and database space with sliders. The panel creates the domain with SSL, a client panel account (password change forced), the database and an FTP account, and installs the app. Login details are sent **only to the client by e-mail** — the administrator never sees the generated passwords. If sending fails it can be retried (the details stay in the panel's memory until it restarts).
+**Strony i Domeny → ⚡ Szybka strona dla klienta**: enter the domain and the client's e-mail, pick an app and a database (MySQL/MariaDB, PostgreSQL or none), and set file and database space (with a slider or by typing the exact amount in MB or GB). The panel creates the domain with SSL, a client panel account (with a random login such as `k7m2xq` and a forced password change), the database and an SFTP account, and installs the app. Login details are sent **only to the client by e-mail** — the administrator never sees the generated passwords. If sending fails it can be retried (the details stay in the panel's memory until it restarts).
 
-**Limits are soft**: every 10 minutes the panel measures usage. At 90% it sends a warning (to the client and the alert addresses); over the file limit it blocks FTP uploads, and unblocks them once space is freed. Going over the database limit only sends a warning. Change limits in the domain: **Przegląd i aplikacje → Zmień limity**.
+**Limits are soft**: every 10 minutes the panel measures usage. At 90% it sends a warning (to the client and the alert addresses); over the file limit it blocks uploads (SFTP becomes read-only, FTP too), and unblocks them once space is freed. Going over the database limit only sends a warning. Change limits in the domain: **Przegląd i aplikacje → Zmień limity**.
 
 ### Client without a domain
-In **Ustawienia → Domena serwera** (Settings → Server domain) enter a domain or subdomain you own (e.g. `clients.mycompany.com`) and add one **A** record to its DNS: `*.clients.mycompany.com` → server IP. The "Sprawdź DNS" button confirms the record works. The wizard then offers "Bez domeny" (no domain) and suggests an address like `anna-nowak.clients.mycompany.com`. Each such address gets its own SSL certificate.
+In **Ustawienia → Domena serwera** (Settings → Server domain) enter a domain or subdomain you own (e.g. `clients.mycompany.com`) and add one **A** record to its DNS: `*.clients.mycompany.com` → server IP. At OVH and most providers this is an A record with the subdomain `*` (or `*.clients`). The "Sprawdź DNS" button confirms the record works. The wizard then offers "Bez domeny" (no domain) and gives a random address like `k7m2xq.clients.mycompany.com`. Each such address gets its own SSL certificate.
 
 ### Outgoing e-mail
-**Ustawienia → Wysyłka e-maili**: one SMTP server for the whole panel (client details, limits, alerts) and a message template editor with preview and test sending.
+**Ustawienia → Wysyłka e-maili**: one SMTP server for the whole panel (client details, limits, alerts). Pick OVH, Gmail, Microsoft 365, Zoho or "this server" from the **mail provider** list — server, port and encryption fill in by themselves; only the login and password are left. When sending fails, the panel says what is most likely wrong (login, port, encryption, connection).
+
+The template editor has a graphic and a text preview and sends a sample. Clients get a graphic message (cards with the details, the panel's logo) with a text version as a fallback; both come from the same template: a line in CAPITALS starts a section, "Label: value" is a row, and rows with "—" are left out.
+
+**Server at home or with an ISP that blocks port 25**: mail sent straight from the server will not arrive. Keep "this server" in the panel and have Postfix hand mail to a mailbox at a provider (e.g. OVH) on port 587 with encryption:
+
+```bash
+sudo apt install -y libsasl2-modules
+echo '[smtp.mail.ovh.net]:587 contact@yourdomain.com:PASSWORD' | sudo tee /etc/postfix/sasl_passwd >/dev/null
+sudo chmod 600 /etc/postfix/sasl_passwd && sudo postmap /etc/postfix/sasl_passwd
+sudo postconf -e 'relayhost = [smtp.mail.ovh.net]:587' 'smtp_sasl_auth_enable = yes' \
+  'smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd' 'smtp_sasl_security_options = noanonymous' \
+  'smtp_tls_security_level = encrypt' 'inet_protocols = ipv4'
+sudo systemctl restart postfix
+```
+
+Set the sender in the panel to that mailbox's address — the provider refuses other senders.
+
+## Uploading files (SFTP)
+Every account in a domain's **Konta SFTP** (SFTP accounts) tab logs in over **SFTP** (port 22, e.g. FileZilla with the SFTP protocol) and sees only its site's folder — not other sites or the rest of the server. Password login works only for these accounts; root and administrators keep using SSH as before. Plain FTP (port 21) works only if you install the FTP server in the installer.
+
+## Deleting a domain
+**Usuń** (Delete) next to a domain (after confirming and typing the domain name) removes everything tied to it: the site files with its system user, the app with its container and data, the database, SFTP accounts, the SSL certificate, `@domain` mailboxes and the DNS zone on the server. Backups and the client's panel account stay. The panel deletes only folders named after the domain, never system folders.
 
 ## Website apps
 In a domain, the **Przegląd i aplikacje** tab shows used space (files, databases, mail) and installs an app with one click. The site folder must be empty. The panel installs PHP with extensions and MariaDB if missing, creates a database with a random password, downloads the newest release and sets `www-data` as the file owner. Database and admin details are shown on the app card (password behind "Pokaż"; for client sites only the client knows the passwords).
@@ -104,3 +126,31 @@ If port `8080` is blocked:
 ```bash
 sudo ufw allow 8080/tcp && sudo ufw reload
 ```
+
+## The panel under your own domain (e.g. panel.mycompany.com)
+To avoid typing `https://IP:8080`, put nginx in front with a Let's Encrypt certificate. Add a DNS A record `panel` → server IP, then:
+
+```bash
+sudo tee /etc/nginx/sites-available/vps-panel-proxy >/dev/null <<'EOF'
+server {
+    listen 80;
+    server_name panel.mycompany.com;
+    location / {
+        proxy_pass https://127.0.0.1:8080;
+        proxy_ssl_verify off;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        client_max_body_size 512m;
+    }
+}
+EOF
+sudo ln -sf /etc/nginx/sites-available/vps-panel-proxy /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d panel.mycompany.com
+```
+
+Server at home behind a router: forward ports 80 and 443 (sites and certificates) and 22 (SFTP) on the router, if clients upload files from outside.

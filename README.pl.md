@@ -2,17 +2,17 @@
 
 🇬🇧 [English](README.md) | 🇵🇱 **Polski**
 
-Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**. Jeden panel na serwer: strony klientów, bazy danych, poczta, FTP, kopie zapasowe, firewall i monitoring w jednym miejscu.
+Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI**. Jeden panel na serwer: strony klientów, bazy danych, poczta, SFTP, kopie zapasowe, firewall i monitoring w jednym miejscu. Interfejs po polsku i angielsku.
 
 ## Funkcje
 - **Strony i domeny**: osobne konto hostingowe dla każdej domeny, automatyczna konfiguracja (WordPress, Joomla, Laravel, Next.js, Node.js, PHP, HTML) i darmowy **SSL (Let's Encrypt)**.
-- **Szybka strona dla klienta**: domena, konto w panelu, baza, FTP i aplikacja w jednym kroku; dane dostępowe idą tylko e-mailem do klienta.
-- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**.
-- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP, Fail2ban, Certbot.
-- **Bazy danych, DNS, poczta, FTP**: bazy MySQL/MariaDB/PostgreSQL, strefy DNS w **Bind9**, skrzynki w **Postfix**, konta **FTP** zamknięte w folderze strony.
+- **Szybka strona dla klienta**: domena, konto w panelu, baza, konto SFTP i aplikacja w jednym kroku; dane dostępowe idą tylko e-mailem do klienta, w czytelnej graficznej wiadomości z logo panelu.
+- **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**; aplikację można też usunąć ze strony jednym przyciskiem.
+- **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP (opcjonalny), Fail2ban, Certbot. Każdy komponent można **naprawić** albo **usunąć** z panelu.
+- **Bazy danych, DNS, poczta, pliki**: bazy MySQL/MariaDB/PostgreSQL (z przyciskiem do **Adminera**), strefy DNS w **Bind9**, skrzynki w **Postfix**, konta **SFTP** zamknięte w folderze strony.
 - **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
 - **Kontenery, logi, system**: **Docker / Docker Compose**, przeglądarka logów i statystyki ataków, kopie zapasowe według harmonogramu, **Cron**, **UFW**, usługi `systemd`.
-- **Przegląd serwera**: CPU, RAM, dysk oraz liczniki stron, użytkowników, baz danych, skrzynek, kont FTP, aplikacji i kopii zapasowych.
+- **Przegląd serwera**: CPU, RAM, dysk oraz liczniki stron, użytkowników, baz danych, skrzynek, kont SFTP, aplikacji i kopii zapasowych.
 - **System operacyjny**: wersja Linuksa i jądra, do kiedy jest wspierana, oczekujące aktualizacje (z zaznaczeniem poprawek bezpieczeństwa), instalacja jednym kliknięciem, przycisk restartu, gdy system go wymaga, oraz automatyczne aktualizacje systemu (unattended-upgrades: tylko bezpieczeństwo albo wszystkie, opcjonalny restart o wybranej godzinie).
 - **Polski i angielski**: przycisk PL / EN na górnym pasku przełącza język panelu; każde konto pamięta swój wybór. E-maile do klientów są w języku ich szablonów.
 
@@ -39,20 +39,42 @@ W zakładce **Użytkownicy** administrator może:
 - widzieć, kto ma jaki dostęp, kiedy i skąd ostatnio się logował,
 - przeglądać **historię logowań** (udane i nieudane próby, IP, przeglądarka).
 
-Użytkownik widzi tylko swoje domeny: SSL, DNS, poczta, FTP, zajętość miejsca, instalacja aplikacji. Może tworzyć bazy danych i konta FTP, których nazwa zaczyna się od `jegologin_`.
+Użytkownik widzi tylko swoje domeny: SSL, DNS, poczta, SFTP, zajętość miejsca, instalacja aplikacji, Adminer. Może tworzyć bazy danych i konta SFTP, których nazwa zaczyna się od `jegologin_`.
 
 Hasło nadane przez administratora trzeba **zmienić przy pierwszym logowaniu**. Po 10 nieudanych próbach logowania adres IP jest blokowany na 5 minut.
 
 ## Szybka strona dla klienta
-**Strony i Domeny → ⚡ Szybka strona dla klienta**: podajesz domenę i e-mail klienta, wybierasz aplikację i bazę (MySQL/MariaDB, PostgreSQL albo brak), suwakami ustawiasz miejsce na pliki i na bazę. Panel tworzy domenę z SSL, konto klienta w panelu (z wymuszoną zmianą hasła), bazę, konto FTP i instaluje aplikację. Dane dostępowe wysyła **tylko e-mailem do klienta** — administrator nie widzi wygenerowanych haseł. Jeśli wysyłka się nie uda, można ją ponowić (dane czekają w pamięci panelu do jego restartu).
+**Strony i Domeny → ⚡ Szybka strona dla klienta**: podajesz domenę i e-mail klienta, wybierasz aplikację i bazę (MySQL/MariaDB, PostgreSQL albo brak), ustawiasz miejsce na pliki i na bazę (suwakiem albo wpisując dokładną wartość w MB lub GB). Panel tworzy domenę z SSL, konto klienta w panelu (z losowym loginem, np. `k7m2xq`, i wymuszoną zmianą hasła), bazę, konto SFTP i instaluje aplikację. Dane dostępowe wysyła **tylko e-mailem do klienta** — administrator nie widzi wygenerowanych haseł. Jeśli wysyłka się nie uda, można ją ponowić (dane czekają w pamięci panelu do jego restartu).
 
-**Limity są miękkie**: panel co 10 minut mierzy zajętość. Przy 90% wysyła ostrzeżenie (do klienta i na adresy alarmów), po przekroczeniu limitu plików blokuje wgrywanie przez FTP, a po zwolnieniu miejsca odblokowuje. Przekroczenie limitu bazy daje tylko ostrzeżenie. Limity zmienisz w domenie: **Przegląd i aplikacje → Zmień limity**.
+**Limity są miękkie**: panel co 10 minut mierzy zajętość. Przy 90% wysyła ostrzeżenie (do klienta i na adresy alarmów), po przekroczeniu limitu plików blokuje wgrywanie (SFTP przechodzi w tryb tylko do odczytu, FTP też), a po zwolnieniu miejsca odblokowuje. Przekroczenie limitu bazy daje tylko ostrzeżenie. Limity zmienisz w domenie: **Przegląd i aplikacje → Zmień limity**.
 
 ### Klient bez własnej domeny
-W **Ustawieniach → Domena serwera** wpisz domenę lub subdomenę, którą masz (np. `klienci.mojafirma.pl`), a w jej DNS dodaj jeden rekord **A**: `*.klienci.mojafirma.pl` → IP serwera. Przycisk „Sprawdź DNS” potwierdzi, że rekord działa. Wtedy w kreatorze można wybrać „Bez domeny — adres na naszym serwerze”, a panel zaproponuje adres w rodzaju `anna-nowak.klienci.mojafirma.pl`. Każdy taki adres dostaje własny certyfikat SSL.
+W **Ustawieniach → Domena serwera** wpisz domenę lub subdomenę, którą masz (np. `klienci.mojafirma.pl`), a w jej DNS dodaj jeden rekord **A**: `*.klienci.mojafirma.pl` → IP serwera. W OVH i u większości dostawców to rekord typu A z subdomeną `*` (albo `*.klienci`). Przycisk „Sprawdź DNS” potwierdzi, że rekord działa. Wtedy w kreatorze można wybrać „Bez domeny — adres na naszym serwerze”, a panel nada losowy adres w rodzaju `k7m2xq.klienci.mojafirma.pl`. Każdy taki adres dostaje własny certyfikat SSL.
 
 ### Wysyłka e-maili
-**Ustawienia → Wysyłka e-maili**: jeden serwer SMTP dla całego panelu (dane klientów, limity, alarmy) i edytor szablonów wiadomości z podglądem oraz wysyłką przykładu.
+**Ustawienia → Wysyłka e-maili**: jeden serwer SMTP dla całego panelu (dane klientów, limity, alarmy). Z listy **Dostawca poczty** wybierasz OVH, Gmail, Microsoft 365, Zoho albo „Ten serwer” — serwer, port i szyfrowanie wpisują się same, zostaje login i hasło. Gdy wysyłka się nie uda, panel mówi, co jest najpewniej źle (login, port, szyfrowanie, połączenie).
+
+Edytor szablonów ma podgląd graficzny i tekstowy oraz wysyłkę przykładu. Klient dostaje wiadomość graficzną (karty z danymi, logo panelu) i tekstową w zapasie; obie powstają z tego samego szablonu: linia WIELKIMI LITERAMI zaczyna sekcję, „Etykieta: wartość” to wiersz, a wiersze z „—” są pomijane.
+
+**Serwer w domu albo u operatora, który blokuje port 25**: maile wysłane prosto z serwera nie dojdą. Zostaw w panelu „Ten serwer”, a Postfixowi każ oddawać pocztę przez skrzynkę u dostawcy (np. OVH) na porcie 587 z szyfrowaniem:
+
+```bash
+sudo apt install -y libsasl2-modules
+echo '[smtp.mail.ovh.net]:587 kontakt@twojadomena.pl:HASLO' | sudo tee /etc/postfix/sasl_passwd >/dev/null
+sudo chmod 600 /etc/postfix/sasl_passwd && sudo postmap /etc/postfix/sasl_passwd
+sudo postconf -e 'relayhost = [smtp.mail.ovh.net]:587' 'smtp_sasl_auth_enable = yes' \
+  'smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd' 'smtp_sasl_security_options = noanonymous' \
+  'smtp_tls_security_level = encrypt' 'inet_protocols = ipv4'
+sudo systemctl restart postfix
+```
+
+Jako nadawcę w panelu wpisz adres tej skrzynki — dostawca odrzuca innych nadawców.
+
+## Wgrywanie plików (SFTP)
+Każde konto z zakładki **Konta SFTP** w domenie loguje się przez **SFTP** (port 22, np. w FileZilli: protokół SFTP) i widzi tylko folder swojej strony — nie widzi innych stron ani reszty serwera. Logowanie hasłem działa tylko dla tych kont; root i administratorzy dalej wchodzą przez SSH tak jak wcześniej. Zwykłe FTP (port 21) działa tylko, jeśli w Instalatorze zainstalujesz serwer FTP.
+
+## Usuwanie domeny
+**Usuń** przy domenie (po potwierdzeniu i wpisaniu nazwy domeny) kasuje wszystko, co z nią związane: pliki strony z jej użytkownikiem systemowym, aplikację z kontenerem i danymi, bazę danych, konta SFTP, certyfikat SSL, skrzynki pocztowe `@domena` i strefę DNS na serwerze. Kopie zapasowe i konto klienta w panelu zostają. Panel kasuje tylko foldery nazwane od domeny i nigdy folderów systemowych.
 
 ## Aplikacje dla stron
 W domenie, w zakładce **Przegląd i aplikacje**, widać zajęte miejsce (pliki, bazy danych, poczta) i można jednym kliknięciem zainstalować aplikację. Folder strony musi być pusty. Panel sam doinstaluje PHP z rozszerzeniami i MariaDB, utworzy bazę z losowym hasłem, pobierze najnowszą wersję i ustawi właściciela plików `www-data`. Dane bazy i konta administratora widać w karcie aplikacji (hasło pod przyciskiem „Pokaż”; przy stronach klientów hasła zna tylko klient).
@@ -104,3 +126,31 @@ Jeśli port `8080` jest zablokowany:
 ```bash
 sudo ufw allow 8080/tcp && sudo ufw reload
 ```
+
+## Panel pod własną domeną (np. panel.mojafirma.pl)
+Żeby nie wpisywać `https://IP:8080`, postaw nginx jako pośrednika z certyfikatem Let's Encrypt. W DNS dodaj rekord A `panel` → IP serwera, potem:
+
+```bash
+sudo tee /etc/nginx/sites-available/vps-panel-proxy >/dev/null <<'EOF'
+server {
+    listen 80;
+    server_name panel.mojafirma.pl;
+    location / {
+        proxy_pass https://127.0.0.1:8080;
+        proxy_ssl_verify off;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        client_max_body_size 512m;
+    }
+}
+EOF
+sudo ln -sf /etc/nginx/sites-available/vps-panel-proxy /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d panel.mojafirma.pl
+```
+
+Serwer w domu za routerem: przekieruj na router porty 80 i 443 (strony i certyfikaty) oraz 22 (SFTP), jeśli klienci mają wgrywać pliki z zewnątrz.
