@@ -618,7 +618,7 @@ def ftp_key_generate(domain: str, username: str, payload: KeyGenerate, request: 
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
-    out["filename"] = f"{username}_{domain}_ed25519"
+    out["filename"] = f"{username}_{domain.replace('.', '-')}_ed25519"  # no dots: Windows reads them as an extension
     return out
 
 

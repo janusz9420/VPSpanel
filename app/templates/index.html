@@ -2100,9 +2100,15 @@
         sshKeysData = d; renderSshKeys();
       } catch (err) { document.getElementById('sshKeysBody').innerHTML = `<div class="text-red-400">${escapeHtml(err.message)}</div>`; }
     }
-    function sshLoginCmd() {
+    // full paths, so the command works from any folder: [label, command]
+    function sshLoginCmds() {
       const u = sshKeysCtx.user, h = sshKeysCtx.host, f = sshNewKey ? sshNewKey.filename : 'TWÓJ_KLUCZ';
-      return u === 'root' ? `ssh -i ${f} root@${h}` : `sftp -i ${f} ${u}@${h}`;
+      const tool = u === 'root' ? 'ssh' : 'sftp', who = `${u}@${h}`;
+      return [
+        ['Windows — CMD', `${tool} -i "%USERPROFILE%\\.ssh\\${f}" ${who}`],
+        ['Windows — PowerShell', `${tool} -i "$HOME\\.ssh\\${f}" ${who}`],
+        ['Linux / macOS', `chmod 600 ~/.ssh/${f} && ${tool} -i ~/.ssh/${f} ${who}`],
+      ];
     }
     function renderSshKeys() {
       const d = sshKeysData, user = sshKeysCtx.user, isRoot = user === 'root';
@@ -2116,7 +2122,9 @@
           <div class="text-xs text-zinc-400 pt-1">Jak się zalogować:</div>
           <ul class="text-xs text-zinc-300 list-disc pl-5 space-y-1">
             <li>Zapisz plik w folderze <code class="text-zinc-200">.ssh</code> w swoim katalogu domowym (Windows: <code class="text-zinc-200">C:\\Users\\TWOJA_NAZWA\\.ssh</code>).</li>
-            <li>W terminalu: <code class="text-sky-300 select-all">${escapeHtml(sshLoginCmd())}</code></li>
+            <li>Potem w terminalu (komenda działa z każdego folderu):
+              ${sshLoginCmds().map(([l, c]) => `<div class="mt-1"><span class="text-zinc-500">${escapeHtml(l)}:</span> <code class="text-sky-300 select-all break-all">${escapeHtml(c)}</code></div>`).join('')}</li>
+            <li>Plik musi leżeć w folderze <code class="text-zinc-200">.ssh</code> pod dokładnie tą nazwą — przeglądarka zapisuje go w Pobranych, więc go tam przenieś. Jeśli z domu nie łączy przez domenę, użyj lokalnego adresu IP serwera.</li>
             ${isRoot ? '' : '<li>FileZilla / WinSCP: protokół SFTP, port 22, login konta, a zamiast hasła wskaż pobrany plik klucza (FileZilla: Menedżer stron → Typ logowania: Plik z kluczem).</li>'}
           </ul></div>`;
       }

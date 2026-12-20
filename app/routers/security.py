@@ -71,7 +71,7 @@ def root_key_generate(payload: KeyGenerate, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
-    out["filename"] = f"root_{host}_ed25519"
+    out["filename"] = f"root_{host.replace('.', '-')}_ed25519"  # no dots: Windows reads them as an extension
     return out
 
 
