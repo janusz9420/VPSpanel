@@ -87,8 +87,9 @@ _CMD_ENV = {k: v for k, v in os.environ.items() if k not in ("LANGUAGE", "LC_MES
 _CMD_ENV.update(LC_ALL="C.UTF-8", LANG="C.UTF-8")
 
 
-def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None) -> CommandResult:
-    """Run a system command safely without shell=True."""
+def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None, env: Optional[dict] = None) -> CommandResult:
+    """Run a system command safely without shell=True. env: extra variables (e.g. a password that must
+    not appear in the command line, which every user of the server can see)."""
     try:
         proc = subprocess.run(
             cmd,
@@ -97,7 +98,7 @@ def run_cmd(cmd: List[str], timeout: int = 120, input_text: Optional[str] = None
             text=True,
             timeout=timeout,
             check=False,
-            env=_CMD_ENV,
+            env={**_CMD_ENV, **env} if env else _CMD_ENV,
         )
         return CommandResult(
             ok=proc.returncode == 0,

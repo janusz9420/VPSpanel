@@ -1,3 +1,4 @@
+import re
 import json as _json
 import threading
 
@@ -137,7 +138,6 @@ def create_database(payload: DatabaseCreate, request: Request = None):
     password = payload.password.replace("'", "''")
     # MySQL/MariaDB and JS treat backslash as an escape character too.
     mysql_password = payload.password.replace("\\", "\\\\").replace("'", "\\'")
-    js_password = mysql_password
 
     if engine in ("mysql", "mariadb"):
         sql = (
@@ -159,8 +159,12 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "mongodb":
-        js = f"db.getSiblingDB('{db_name}').createUser({{user: '{username}', pwd: '{js_password}', roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
-        res = run_cmd(["mongosh", "--eval", js])
+        from app import mongo
+        # the password goes in an environment variable, never on the command line
+        js = f"db.createUser({{user: '{username}', pwd: process.env.NEW_PW, roles: [{{role: 'readWrite', db: '{db_name}'}}]}})"
+        res = mongo.run_js(js, db=db_name, extra_env={"NEW_PW": payload.password})
+        if not res.ok:
+            raise HTTPException(status_code=500, detail=mongo.error_text(res, "Tworzenie bazy (mongodb)"))
     elif engine == "supabase":
         res_user = run_cmd([
             "docker", "exec", "supabase-db", "psql", "-U", "postgres", "-c",
@@ -194,14 +198,32 @@ class MongoDocSave(BaseModel):
     doc_id: str = ""
 
 
+OBJECT_ID_RE = re.compile(r"^[0-9a-fA-F]{24}$")
+
+
+def _mongo(js: str, db: str = "admin"):
+    from app import mongo
+    res = mongo.run_js(js, db=db)
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=mongo.error_text(res, "MongoDB"))
+    return res.stdout.strip().splitlines()[-1] if res.stdout.strip() else ""
+
+
+def _object_id(doc_id: str) -> str:
+    did = (doc_id or "").strip()
+    if not OBJECT_ID_RE.match(did):
+        raise HTTPException(status_code=400, detail="Nieprawidłowy identyfikator dokumentu")
+    return did
+
+
 @router.get("/mongodb/browse")
 def mongo_browse():
-    js = "JSON.stringify(db.adminCommand('listDatabases').databases.map(d => d.name))"
-    res = run_cmd(["mongosh", "--quiet", "--eval", js])
+    from app import mongo
+    res = mongo.run_js("print(JSON.stringify(db.adminCommand('listDatabases').databases.map(d => d.name)))")
     if not res.ok:
-        return {"databases": [], "error": res.stderr or "MongoDB nie odpowiada."}
+        return {"databases": [], "error": mongo.error_text(res, "MongoDB") if res.stderr or res.stdout else "MongoDB nie odpowiada."}
     try:
-        dbs = json.loads(res.stdout)
+        dbs = json.loads(res.stdout.strip().splitlines()[-1])
     except Exception:
         dbs = []
     return {"databases": dbs}
@@ -210,12 +232,9 @@ def mongo_browse():
 @router.get("/mongodb/collections")
 def mongo_collections(db_name: str):
     db_n = validate_identifier(db_name)
-    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", "JSON.stringify(db.getCollectionNames())"])
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
     try:
-        cols = json.loads(res.stdout)
-    except Exception:
+        cols = json.loads(_mongo("print(JSON.stringify(db.getCollectionNames()))", db_n) or "[]")
+    except ValueError:
         cols = []
     return {"collections": cols}
 
@@ -224,13 +243,9 @@ def mongo_collections(db_name: str):
 def mongo_docs(db_name: str, collection: str):
     db_n = validate_identifier(db_name)
     col_n = validate_identifier(collection)
-    js = f"EJSON.stringify(db.getCollection('{col_n}').find().limit(50).toArray())"
-    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
     try:
-        docs = json.loads(res.stdout)
-    except Exception:
+        docs = json.loads(_mongo(f"print(EJSON.stringify(db.getCollection('{col_n}').find().limit(50).toArray()))", db_n) or "[]")
+    except ValueError:
         docs = []
     return {"docs": docs}
 
@@ -241,13 +256,11 @@ def mongo_save_doc(payload: MongoDocSave):
     col_n = validate_identifier(payload.collection)
     raw = payload.doc_json.strip()
     if payload.doc_id:
-        did = payload.doc_id.strip()
+        did = _object_id(payload.doc_id)
         js = f"const d = EJSON.parse({json.dumps(raw)}); delete d._id; db.getCollection('{col_n}').replaceOne({{_id: ObjectId('{did}')}}, d);"
     else:
         js = f"db.getCollection('{col_n}').insertOne(EJSON.parse({json.dumps(raw)}));"
-    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    _mongo(js, db_n)
     return {"status": "saved"}
 
 
@@ -255,9 +268,49 @@ def mongo_save_doc(payload: MongoDocSave):
 def mongo_delete_doc(db_name: str, collection: str, doc_id: str):
     db_n = validate_identifier(db_name)
     col_n = validate_identifier(collection)
-    did = doc_id.strip()
-    js = f"db.getCollection('{col_n}').deleteOne({{_id: ObjectId('{did}')}});"
-    res = run_cmd(["mongosh", db_n, "--quiet", "--eval", js])
-    if not res.ok:
-        raise HTTPException(status_code=500, detail=res.stderr or res.stdout)
+    did = _object_id(doc_id)
+    _mongo(f"db.getCollection('{col_n}').deleteOne({{_id: ObjectId('{did}')}});", db_n)
     return {"status": "deleted"}
+
+
+# ---------- MongoDB passwords (admin only)
+
+class MongoAdopt(BaseModel):
+    user: str
+    password: str
+
+
+@router.get("/mongodb/security")
+def mongo_security():
+    from app import mongo
+    return mongo.status()
+
+
+@router.post("/mongodb/secure")
+def mongo_secure():
+    from app import mongo
+    try:
+        return mongo.secure()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/mongodb/insecure")
+def mongo_insecure():
+    from app import mongo
+    try:
+        return mongo.disable_auth()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/mongodb/adopt")
+def mongo_adopt(payload: MongoAdopt):
+    from app import mongo
+    try:
+        mongo.adopt(payload.user.strip(), payload.password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}

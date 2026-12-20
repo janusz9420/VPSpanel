@@ -266,8 +266,19 @@ def check_web() -> List[dict]:
     return out or [_f("web", "ok", "nginx i PHP nie zdradzają wersji ani błędów")]
 
 
+def check_mongo() -> List[dict]:
+    from app import mongo
+    if not mongo.installed() or not Path("/etc/mongod.conf").exists():
+        return []
+    if mongo.auth_enabled():
+        return [_f("mongo_auth", "ok", "MongoDB wymaga loginu i hasła")]
+    return [_f("mongo_auth", "critical", "MongoDB wpuszcza bez hasła",
+               "Każdy program na serwerze — także włamanie na którąkolwiek stronę — może czytać i kasować wszystkie bazy Mongo.",
+               "Bazy danych → MongoDB → „Zabezpiecz MongoDB” (najpierw daj aplikacjom własne konta).")]
+
+
 CHECKS = [("Aktualizacje", check_updates), ("SSH", check_ssh), ("Zapora", check_firewall), ("Otwarte porty", check_ports),
-          ("Fail2ban", check_fail2ban), ("Konta", check_accounts), ("Certyfikaty SSL", check_certificates),
+          ("Fail2ban", check_fail2ban), ("MongoDB", check_mongo), ("Konta", check_accounts), ("Certyfikaty SSL", check_certificates),
           ("Pliki stron", check_sites), ("Serwer WWW i PHP", check_web)]
 
 
