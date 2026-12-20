@@ -274,6 +274,7 @@
             <button onclick="openModal('ftp')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz konto FTP</button>
           </div>
           <div id="domainFtpList" class="p-6 text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>
+          <p id="ftpHelp" class="hidden px-6 pb-5 -mt-2 text-xs text-zinc-500">Logowanie: FTP na porcie 21 albo SFTP na porcie 22 (zalecane, jedno połączenie szyfrowane) — ten sam login i hasło.</p>
         </div>
       </div>
 
@@ -1870,13 +1871,27 @@
         const res = await fetch(`/api/domains/${encodeURIComponent(activeDomain)}/ftp`);
         const data = await res.json();
         const list = data.accounts || [];
+        const help = document.getElementById('ftpHelp');
+        if (help) help.classList.toggle('hidden', !list.length);
         if (!list.length) { el.innerHTML = '<div class="text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>'; return; }
         el.innerHTML = '<div class="divide-y divide-zinc-800">' + list.map(a => `
           <div class="py-2.5 flex justify-between items-center">
-            <div><div class="text-sm text-white font-medium">${escapeHtml(a.username)}</div><div class="text-xs text-zinc-500">${escapeHtml(a.home)}</div></div>
-            <button onclick="deleteFTP('${escapeHtml(a.username)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>
+            <div><div class="text-sm text-white font-medium">${escapeHtml(a.username)}
+              ${a.sftp ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/15 text-emerald-400" title="Ten sam login i hasło działają przez SFTP, port 22">SFTP ✓</span>' : ''}</div>
+              <div class="text-xs text-zinc-500">${escapeHtml(a.home)}</div></div>
+            <div class="flex gap-2">
+            ${!a.sftp && me && me.role === 'admin' ? `<button onclick="enableSFTP(${jsArg(a.username)})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Włącz SFTP</button>` : ''}
+            <button onclick="deleteFTP('${escapeHtml(a.username)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button></div>
           </div>`).join('') + '</div>';
       } catch (_) {}
+    }
+
+    async function enableSFTP(uname) {
+      try {
+        await api(`/api/domains/${encodeURIComponent(activeDomain)}/ftp/${encodeURIComponent(uname)}/sftp`, {});
+        showAlert(`SFTP włączone dla ${uname}`);
+        loadDomainFtp();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     async function deleteFTP(uname) {

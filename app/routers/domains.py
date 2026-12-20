@@ -277,16 +277,16 @@ def create_ftp_user(domain: str, username: str, password: str, home_dir: str = "
     acl = run_cmd(["setfacl", "-R", "-m", f"u:{username}:rwX", "-m", f"d:u:{username}:rwX", home_dir])
     if not acl.ok:
         run_cmd(["chown", "-R", f"{username}:{username}", home_dir])
+    # the same login works over SFTP (port 22); FTP keeps working if this part fails
+    from app import sftp
+    try:
+        sftp.enable(username, home_dir)
+    except Exception:  # noqa: BLE001 — the account list shows SFTP as off, with a button to retry
+        pass
     return home_dir
 
 
-@router.get("/{domain}/ftp")
-def list_ftp_accounts(domain: str, request: Request):
-    try:
-        domain = validate_domain(domain)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    require_domain(request, domain)
+def _ftp_accounts(domain: str) -> list:
     accounts = []
     passwd = Path("/etc/passwd")
     if passwd.exists():
@@ -296,7 +296,43 @@ def list_ftp_accounts(domain: str, request: Request):
                 uname, _, _, _, _, home, shell = parts[:7]
                 if shell == "/usr/sbin/nologin" and (home.endswith(f"/{domain}") or f"/htdocs/{domain}" in home):
                     accounts.append({"username": uname, "home": home})
+    return accounts
+
+
+def _ftp_account(domain: str, username: str) -> dict:
+    acc = next((a for a in _ftp_accounts(domain) if a["username"] == username), None)
+    if not acc:
+        raise HTTPException(status_code=404, detail=f"{username} nie jest kontem FTP strony {domain}")
+    return acc
+
+
+@router.get("/{domain}/ftp")
+def list_ftp_accounts(domain: str, request: Request):
+    try:
+        domain = validate_domain(domain)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
+    from app import sftp
+    accounts = [dict(a, sftp=sftp.enabled(a["username"])) for a in _ftp_accounts(domain)]
     return {"domain": domain, "accounts": accounts}
+
+
+@router.post("/{domain}/ftp/{username}/sftp")
+def enable_sftp(domain: str, username: str, request: Request):
+    require_admin(request)
+    try:
+        domain = validate_domain(domain)
+        username = validate_identifier(username)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    acc = _ftp_account(domain, username)
+    from app import sftp
+    try:
+        note = sftp.enable(username, acc["home"])
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {"status": "enabled", "note": note}
 
 
 @router.delete("/{domain}/ftp/{username}")
@@ -307,6 +343,9 @@ def delete_ftp_account(domain: str, username: str, request: Request):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     require_domain(request, domain)
+    _ftp_account(domain, username)  # only this site's FTP accounts, never other system users
+    from app import sftp
+    sftp.disable(username)
     res = run_cmd(["userdel", username])
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res, "Usuwanie konta FTP"))
@@ -330,7 +369,8 @@ def create_ftp_account(payload: FTPCreate, request: Request):
         raise HTTPException(status_code=409, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
-    return {"status": "created", "username": username, "domain": domain, "home": home_dir}
+    from app import sftp
+    return {"status": "created", "username": username, "domain": domain, "home": home_dir, "sftp": sftp.enabled(username)}
 
 
 @router.post("/nodejs/install")
