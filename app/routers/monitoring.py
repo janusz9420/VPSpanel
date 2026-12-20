@@ -35,6 +35,10 @@ def stats(request: Request, hours: int = 24):
     me = request.client.host if request.client else ""
     out["own_ips"] = sorted(monitoring.own_ips([me]))  # shown as "you", without a block button
     out["your_ip"] = me
+    from app.routers.firewall import which_blocked
+    seen = [x["key"] for t in (out["http"]["top_ips"], out["http"]["scanners"], out["ssh"]["top_ips"],
+                                out["panel"]["top_ips"], out["firewall"]["top_ips"]) for x in t]
+    out["blocked_ips"] = which_blocked(seen)  # already blocked: shown as such, not with a block button
     return out
 
 

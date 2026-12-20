@@ -92,6 +92,37 @@ def parse_ports(text: str) -> List[dict]:
     return list(merged.values())
 
 
+def blocked_networks() -> List[ipaddress._BaseNetwork]:
+    """Sources blocked by a UFW deny/reject rule, plus addresses banned by the scanner blocking."""
+    nets = []
+    for r in parse_rules(run_cmd(["ufw", "status", "numbered"]).stdout or ""):
+        if r["action"] in ("DENY", "REJECT") and r["direction"] == "IN" and r["from"] not in ("Anywhere", ""):
+            try:
+                nets.append(ipaddress.ip_network(r["from"], strict=False))
+            except ValueError:
+                continue
+    try:
+        from app import scanblock
+        if scanblock.enabled():
+            nets += [ipaddress.ip_network(b["ip"], strict=False) for b in scanblock.banned()]
+    except Exception:  # noqa: BLE001 — Fail2ban missing or not running
+        pass
+    return nets
+
+
+def which_blocked(ips) -> List[str]:
+    nets = blocked_networks()
+    out = []
+    for ip in set(ips):
+        try:
+            a = ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        if any(a.version == n.version and a in n for n in nets):
+            out.append(ip)
+    return sorted(out)
+
+
 def _status() -> dict:
     res = run_cmd(["ufw", "status", "verbose"])
     text = res.stdout or ""
