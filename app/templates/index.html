@@ -612,6 +612,7 @@
             <button onclick="openSshKeys('root')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Klucze SSH</button>
           </div>
           <div id="rootKeysSummary" class="text-xs text-zinc-400 mt-2"></div>
+          <div id="sshPasswordBox" class="mt-4 pt-4 border-t border-zinc-800 text-xs"></div>
           <form onsubmit="saveSshPort(event)" class="mt-4 pt-4 border-t border-zinc-800 flex flex-wrap items-end gap-3">
             <label class="text-xs text-zinc-400">Port SSH/SFTP widoczny z internetu
               <input id="sshPublicPort" type="number" min="1" max="65535" required class="mt-1 block w-32 px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"></label>
@@ -2095,6 +2096,7 @@
         document.getElementById('sshLocalInfo').textContent = a.local_ips && a.local_ips.length
           ? `Z sieci lokalnej: ${a.local_ips.join(', ')}, port ${a.local_port}.` : '';
       }).catch(() => {});
+      loadSshPassword();
       try {
         const res = await fetch('/api/security/ssh-keys'); const d = await readJson(res);
         if (!res.ok) return;
@@ -2103,6 +2105,38 @@
           ? '<span class="text-emerald-400">root loguje się tylko kluczem</span>'
           : '<span class="text-amber-400">root może logować się też hasłem</span>');
       } catch (_) {}
+    }
+    async function loadSshPassword() {
+      const el = document.getElementById('sshPasswordBox');
+      if (!el) return;
+      try {
+        const res = await fetch('/api/security/ssh-password'); const d = await readJson(res);
+        if (!res.ok) return;
+        const missing = d.users_without_key || [];
+        const btn = 'px-3 py-1.5 rounded-lg text-xs font-medium text-white';
+        let state, action = '';
+        if (d.password_login === false) {
+          state = '<span class="text-emerald-400">✓ Wyłączone — konta serwera logują się przez SSH tylko kluczem</span>';
+          if (d.managed) action = `<button onclick="setSshPassword(true)" class="${btn} bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">Włącz z powrotem</button>`;
+        } else {
+          state = '<span class="text-amber-400">Włączone — boty mogą zgadywać hasła kont serwera</span>';
+          action = d.root_keys
+            ? `<button onclick="setSshPassword(false, ${missing.length})" class="${btn} bg-emerald-600 hover:bg-emerald-500">Wyłącz logowanie hasłem przez SSH</button>`
+            : '<span class="text-zinc-500">Najpierw dodaj klucz roota i sprawdź, że logowanie nim działa.</span>';
+        }
+        el.innerHTML = `<div class="flex flex-wrap justify-between items-center gap-3">
+            <div><div class="text-zinc-300 font-medium">Logowanie hasłem przez SSH (wszystkie konta poza SFTP z panelu)</div><div class="mt-1">${state}</div></div>
+            <div>${action}</div></div>
+          ${missing.length && d.password_login !== false ? `<div class="mt-2 text-amber-300">Bez klucza SSH (po wyłączeniu stracą dostęp przez SSH): <span class="font-mono">${missing.map(escapeHtml).join(', ')}</span></div>` : ''}
+          <div class="mt-1.5 text-zinc-500">Konta SFTP z panelu dalej działają tak, jak im ustawiono (hasłem albo tylko kluczem).</div>`;
+      } catch (_) {}
+    }
+    async function setSshPassword(enabled, missing = 0) {
+      if (!enabled && !confirm('Wyłączyć logowanie hasłem przez SSH dla roota i wszystkich kont serwera?\n\nZanim to zrobisz, zaloguj się kluczem w nowym oknie terminala i sprawdź, że działa. Otwarte sesje zostają.'
+        + (missing ? `\n\nUWAGA: ${missing} kont(a) bez klucza straci dostęp przez SSH.` : ''))) return;
+      try { const d = await api('/api/security/ssh-password', { enabled, force: !!missing }); showAlert(d.note); }
+      catch (err) { showAlert(err.message, true); }
+      loadSshPassword();
     }
     function openSshKeys(user) {
       sshKeysCtx = { user, host: user === 'root' ? location.hostname : activeDomain };

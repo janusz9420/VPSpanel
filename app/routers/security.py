@@ -97,6 +97,29 @@ def root_key_only(payload: KeyOnly, request: Request):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+class PasswordLogin(BaseModel):
+    enabled: bool
+    force: bool = False  # also when some server accounts have no key (they lose SSH access)
+
+
+@router.get("/ssh-password")
+def ssh_password(request: Request):
+    require_admin(request)
+    return sshkeys.password_login_status()
+
+
+@router.post("/ssh-password")
+def ssh_password_set(payload: PasswordLogin, request: Request):
+    require_admin(request)
+    try:
+        note = sshkeys.set_password_login(payload.enabled, payload.force)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {**sshkeys.password_login_status(), "note": note}
+
+
 # ---------- how SSH/SFTP is reached from outside (admin only)
 
 class SshAccess(BaseModel):

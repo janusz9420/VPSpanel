@@ -97,7 +97,7 @@ def check_ssh() -> List[dict]:
     if pwd == "yes":
         out.append(_f("ssh_password", "warning", "SSH przyjmuje logowanie hasłem dla wszystkich kont",
                       "Konta SFTP z panelu i tak mają hasło osobno; zwykłe konta i administratorzy powinni logować się kluczem.",
-                      "Dodaj swój klucz (ssh-copy-id), sprawdź logowanie kluczem, potem w /etc/ssh/sshd_config: PasswordAuthentication no i systemctl restart ssh. Konta SFTP z panelu dalej będą działać hasłem."))
+                      "Ustawienia → Logowanie do serwera kluczem SSH: dodaj klucz roota i sprawdź logowanie nim, potem kliknij „Wyłącz logowanie hasłem przez SSH”. Konta SFTP z panelu dalej działają tak, jak im ustawiono."))
     else:
         out.append(_f("ssh_password", "ok", "SSH: logowanie hasłem wyłączone (poza kontami SFTP z panelu)"))
     if s.get("permitemptypasswords") == "yes":

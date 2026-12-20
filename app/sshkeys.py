@@ -234,3 +234,100 @@ def forget(user: str) -> None:
     """Remove an SFTP account's key file (the account is being deleted)."""
     if user != ROOT:
         (KEYS_DIR / user).unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- password login for everybody else
+
+PASSWORD_DROPIN = SSHD_DROPIN_DIR / "01-vps-panel-password.conf"
+PASSWD = Path("/etc/passwd")
+GROUP_FILE = Path("/etc/group")
+NO_LOGIN_SHELLS = ("nologin", "false", "sync", "halt", "shutdown")
+
+
+def _global_password_login() -> Optional[bool]:
+    r = run_cmd(["sshd", "-T"])
+    for line in r.stdout.splitlines():
+        if line.lower().startswith("passwordauthentication "):
+            return line.split(None, 1)[1].strip().lower() == "yes"
+    return None
+
+
+def _has_keys(path: Path) -> bool:
+    try:
+        return any(_is_key(l) for l in path.read_text(encoding="utf-8", errors="replace").splitlines())
+    except OSError:
+        return False
+
+
+def _sftp_members() -> set:
+    from app import sftp
+    out = set()
+    try:
+        for line in GROUP_FILE.read_text(encoding="utf-8").splitlines():
+            parts = line.split(":")
+            if len(parts) >= 4 and parts[0] in (sftp.GROUP, sftp.RO_GROUP, KEY_GROUP):
+                out.update(u for u in parts[3].split(",") if u)
+    except OSError:
+        pass
+    return out
+
+
+def users_without_key() -> List[str]:
+    """Server accounts (not the panel's SFTP ones) that can log in but have no SSH key:
+    they lose SSH access when passwords go off."""
+    sftp_users, out = _sftp_members(), []
+    try:
+        lines = PASSWD.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return out
+    for line in lines:
+        p = line.split(":")
+        if len(p) < 7 or not p[2].isdigit():
+            continue
+        name, uid, home, shell = p[0], int(p[2]), p[5], p[6]
+        if name == ROOT or not (1000 <= uid < 60000) or shell.rsplit("/", 1)[-1] in NO_LOGIN_SHELLS or name in sftp_users:
+            continue
+        if not _has_keys(Path(home) / ".ssh" / "authorized_keys"):
+            out.append(name)
+    return out
+
+
+def password_login_status() -> dict:
+    return {"password_login": _global_password_login(), "managed": PASSWORD_DROPIN.exists(),
+            "root_keys": sum(1 for k in list_keys(ROOT) if k.get("fingerprint")),
+            "users_without_key": users_without_key()}
+
+
+def set_password_login(enabled: bool, force: bool = False) -> str:
+    """enabled=False: password login off for every account except the panel's SFTP accounts,
+    which keep their own Match block (PasswordAuthentication yes, key-only ones excepted).
+    enabled=True: back on (only what the panel itself turned off)."""
+    if enabled:
+        if not PASSWORD_DROPIN.exists():
+            raise ValueError("Logowanie hasłem nie było wyłączone przez panel — sprawdź /etc/ssh/sshd_config")
+        PASSWORD_DROPIN.unlink()
+        _reload_ssh()
+        return "Logowanie hasłem przez SSH jest z powrotem włączone."
+    if not any(k.get("fingerprint") for k in list_keys(ROOT)):
+        raise ValueError("Root nie ma jeszcze żadnego klucza SSH. Najpierw dodaj klucz roota i sprawdź, że logowanie nim "
+                         "działa — inaczej stracisz dostęp do serwera.")
+    missing = users_without_key()
+    if missing and not force:
+        raise ValueError("Te konta nie mają klucza SSH i stracą dostęp przez SSH: " + ", ".join(missing))
+    from app import sftp
+    sftp.ensure_sshd()  # the SFTP accounts' own "password yes" block must be in place first
+    SSHD_DROPIN_DIR.mkdir(parents=True, exist_ok=True)
+    PASSWORD_DROPIN.write_text("# vps-panel: SSH password login off (the panel's SFTP accounts keep theirs)\n"
+                               "PasswordAuthentication no\nKbdInteractiveAuthentication no\n", encoding="utf-8")
+    test = run_cmd(["sshd", "-t"])
+    if not test.ok:
+        PASSWORD_DROPIN.unlink(missing_ok=True)
+        raise RuntimeError(cmd_error(test, "Konfiguracja SSH (sshd -t)"))
+    if _global_password_login() is not False:
+        PASSWORD_DROPIN.unlink(missing_ok=True)
+        raise RuntimeError("SSH dalej przyjmuje hasła: albo nie czyta /etc/ssh/sshd_config.d (brak linii Include na początku "
+                           "sshd_config), albo PasswordAuthentication yes stoi w sshd_config przed tą linią. "
+                           "Ustaw ręcznie w /etc/ssh/sshd_config: PasswordAuthentication no")
+    _reload_ssh()
+    return ("Gotowe. Otwarte sesje zostają; nowe logowania przez SSH działają tylko kluczem "
+            "(konta SFTP z panelu — tak jak im ustawiono).")
