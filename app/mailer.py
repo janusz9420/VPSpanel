@@ -3,12 +3,15 @@
 Stored in <PANEL_CONFIG_DIR>/mail.json (0600, holds the SMTP password). On first
 use the SMTP settings are taken over from the older alerts.json.
 """
+import base64
+import html
 import json
 import os
 import re
 import smtplib
 import ssl
 from email.message import EmailMessage
+from pathlib import Path
 from typing import Dict, List
 
 from app.users import CONFIG_DIR, _write_private
@@ -33,7 +36,7 @@ Hasło: {{haslo_panelu}}
 STRONA
 Adres: {{adres_strony}}
 Aplikacja: {{aplikacja}}
-Panel administracyjny aplikacji: {{aplikacja_admin_adres}}
+Panel aplikacji: {{aplikacja_admin_adres}}
 Login: {{aplikacja_admin_login}}
 Hasło: {{aplikacja_admin_haslo}}
 
@@ -163,6 +166,104 @@ def render_template(key: str, values: Dict[str, str]) -> tuple:
     return render(t["subject"], values), render(t["body"], values)
 
 
+# ---------- graphic (HTML) version of a message ----------
+# Built from the plain-text template, so editing the template in Settings changes both:
+# a line in CAPITALS starts a section (a card), "Label: value" lines become rows,
+# rows whose value is "—" (not used for this site) are left out.
+_SECTION_ICONS = [("PANEL", "🖥️"), ("PLIK", "📁"), ("SFTP", "📁"), ("FTP", "📁"), ("STRON", "🌐"), ("BAZ", "🗄️"),
+                  ("LIMIT", "📊"), ("POCZT", "✉️"), ("APLIKAC", "🧩")]
+_SECRET_LABELS = ("hasło", "haslo", "password", "login", "użytkownik", "nazwa bazy")
+_URL_RE = re.compile(r"(https?://[^\s<>\"]+)")
+LOGO_FILE = Path(__file__).parent / "static" / "mail-logo.png"  # the panel's logo; mail apps don't show SVG
+LOGO_CID = "vps-panel-logo"
+_FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+_MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+
+
+def _is_heading(line: str) -> bool:
+    letters = [c for c in line if c.isalpha()]
+    return bool(letters) and len(line) <= 60 and all(c.isupper() for c in letters) and ":" not in line
+
+
+def _inline(text: str) -> str:
+    """Escape text and turn web addresses into links."""
+    out, last = [], 0
+    for m in _URL_RE.finditer(text):
+        out.append(html.escape(text[last:m.start()]))
+        url = m.group(1).rstrip(".,)")
+        out.append(f'<a href="{html.escape(url)}" style="color:#059669;text-decoration:none;font-weight:600;word-break:break-all">{html.escape(url)}</a>')
+        out.append(html.escape(m.group(1)[len(url):]))
+        last = m.end()
+    out.append(html.escape(text[last:]))
+    return "".join(out)
+
+
+def _row(label: str, value: str) -> str:
+    if label.strip().lower().startswith(_SECRET_LABELS) and not _URL_RE.search(value):
+        val = (f'<span style="font-family:{_MONO};font-size:14px;background:#f1f5f9;border:1px solid #e2e8f0;'
+               f'border-radius:6px;padding:3px 8px;color:#0f172a;word-break:break-all">{html.escape(value)}</span>')
+    else:
+        val = f'<span style="font-size:14px;color:#0f172a;font-weight:600;overflow-wrap:anywhere">{_inline(value)}</span>'
+    return (f'<tr><td style="padding:7px 0;color:#64748b;font-size:13px;width:36%;padding-right:10px;vertical-align:top;overflow-wrap:anywhere">{html.escape(label)}</td>'
+            f'<td style="padding:7px 0;vertical-align:top">{val}</td></tr>')
+
+
+def _note(text: str, small: bool = False) -> str:
+    style = "margin:6px 0 0;color:#64748b;font-size:12px" if small else "margin:0 0 14px;color:#334155;font-size:15px;line-height:1.6"
+    return f'<p style="{style}">{_inline(text)}</p>'
+
+
+def logo_data_uri() -> str:
+    return "data:image/png;base64," + base64.b64encode(LOGO_FILE.read_bytes()).decode() if LOGO_FILE.exists() else ""
+
+
+def to_html(subject: str, body: str, logo_src: str = f"cid:{LOGO_CID}") -> str:
+    blocks = [b.strip("\n") for b in re.split(r"\n\s*\n", body.strip())]
+    parts = []
+    for block in blocks:
+        lines = [ln.rstrip() for ln in block.splitlines() if ln.strip()]
+        if not lines:
+            continue
+        if _is_heading(lines[0]):
+            title = lines[0].strip()
+            icon = next((ic for key, ic in _SECTION_ICONS if key in title.upper()), "▪️")
+            rows, notes = [], []
+            for ln in lines[1:]:
+                label, sep, value = ln.partition(":")
+                if sep and label.strip() and len(label) <= 40 and value.strip():
+                    if value.strip() in ("—", "-", ""):
+                        continue
+                    rows.append(_row(label.strip(), value.strip()))
+                else:
+                    notes.append(_note(ln.strip().strip("()"), small=True))
+            if not rows and len(lines) > 1:
+                continue  # nothing filled in for this site (e.g. no database)
+            parts.append(
+                '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
+                'style="border:1px solid #e2e8f0;border-radius:12px;margin:0 0 14px;border-collapse:separate">'
+                f'<tr><td style="padding:14px 18px 6px;font-size:12px;font-weight:700;letter-spacing:.08em;color:#059669">'
+                f'{icon}&nbsp; {html.escape(title)}</td></tr>'
+                f'<tr><td style="padding:0 18px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed">'
+                f'{"".join(rows)}</table>{"".join(notes)}</td></tr></table>')
+        else:
+            parts.append("".join(_note(ln.strip()) for ln in lines))
+    return f"""<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f1f5f9;font-family:{_FONT}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.08)">
+<tr><td style="padding:22px 28px 18px;border-bottom:1px solid #f1f5f9">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+{f'<td style="padding-right:12px;vertical-align:middle"><img src="{logo_src}" width="40" height="40" alt="" style="display:block;border:0;border-radius:10px"></td>' if logo_src else ''}
+<td style="vertical-align:middle"><div style="font-size:16px;font-weight:700;color:#09090b;line-height:1.2">VPS Panel</div>
+<div style="font-size:12px;color:#71717a;line-height:1.4">Zarządzanie serwerem</div></td></tr></table></td></tr>
+<tr><td style="padding:24px 28px 12px">{"".join(parts)}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #f1f5f9;color:#94a3b8;font-size:11px;line-height:1.5">
+Wiadomość wysłana automatycznie przez panel serwera. Nie przekazuj tych danych nikomu.</td></tr>
+</table></td></tr></table></body></html>"""
+
+
 def send(to: List[str], subject: str, body: str) -> None:
     if not to:
         raise ValueError("Brak adresu odbiorcy")
@@ -173,6 +274,10 @@ def send(to: List[str], subject: str, body: str) -> None:
     msg["From"] = smtp.get("sender") or smtp.get("username") or f"vps-panel@{host_name}"
     msg["To"] = ", ".join(to)
     msg.set_content(body)
+    has_logo = LOGO_FILE.exists()
+    msg.add_alternative(to_html(subject, body, f"cid:{LOGO_CID}" if has_logo else ""), subtype="html")  # plain text stays as fallback
+    if has_logo:  # the logo travels inside the message, so it shows without loading pictures from the web
+        msg.get_payload()[1].add_related(LOGO_FILE.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>", filename="logo.png")
     host, port, security = smtp.get("host") or "localhost", int(smtp.get("port") or 25), smtp.get("security", "none")
     if security == "ssl":
         server = smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context())

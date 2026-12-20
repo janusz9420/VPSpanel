@@ -634,8 +634,14 @@
               <button onclick="testTemplate()" class="ml-auto px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyślij przykład na adres z testu</button>
             </div>
             <div class="rounded-lg border border-zinc-800 overflow-hidden">
-              <div class="px-4 py-2 bg-[#09090b] border-b border-zinc-800 text-xs text-zinc-400">Podgląd — temat: <span id="tplPrevSubject" translate="no" class="text-white font-medium"></span></div>
-              <pre id="tplPrevBody" translate="no" class="px-4 py-3 text-xs text-zinc-200 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto"></pre>
+              <div class="px-4 py-2 bg-[#09090b] border-b border-zinc-800 text-xs text-zinc-400 flex flex-wrap items-center gap-2">
+                <span>Podgląd — temat: <span id="tplPrevSubject" translate="no" class="text-white font-medium"></span></span>
+                <span class="ml-auto flex rounded-md border border-zinc-700 overflow-hidden">
+                  <button type="button" id="tplModeHtml" onclick="setTplMode('html')" class="px-2.5 py-1 text-[11px]">Graficzny</button>
+                  <button type="button" id="tplModeText" onclick="setTplMode('text')" class="px-2.5 py-1 text-[11px]">Tekst</button></span></div>
+              <iframe id="tplPrevHtml" title="Podgląd e-maila" sandbox="" class="w-full h-[28rem] bg-white"></iframe>
+              <pre id="tplPrevBody" translate="no" class="hidden px-4 py-3 text-xs text-zinc-200 whitespace-pre-wrap font-sans max-h-72 overflow-y-auto"></pre>
+              <p class="px-4 py-2 text-[11px] text-zinc-500 border-t border-zinc-800">Klient dostaje wersję graficzną; tekstowa jest dla programów pocztowych bez HTML. Linia WIELKIMI LITERAMI zaczyna sekcję, „Etykieta: wartość” to wiersz, a wiersze z „—” (np. brak bazy) są pomijane.</p>
             </div>
           </div>
         </div>
@@ -1176,6 +1182,7 @@
         document.getElementById('smHost').value = sm.host; document.getElementById('smPort').value = sm.port;
         document.getElementById('smSecurity').value = sm.security; document.getElementById('smUser').value = sm.username;
         smtpFillProviders();
+        setTplMode(tplMode);
         document.getElementById('smPass').value = ''; document.getElementById('smPass').placeholder = sm.has_password ? '•••••• (zapisane — wpisz, by zmienić)' : '';
         document.getElementById('smSender').value = sm.sender;
         const sel = document.getElementById('tplKey');
@@ -1210,6 +1217,21 @@
       const fill = txt => txt.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (m, k) => (k in t.sample ? t.sample[k] : m));
       document.getElementById('tplPrevSubject').textContent = fill(document.getElementById('tplSubject').value);
       document.getElementById('tplPrevBody').textContent = fill(document.getElementById('tplBody').value);
+      clearTimeout(tplHtmlTimer);
+      tplHtmlTimer = setTimeout(async () => {
+        try {
+          const d = await api('/api/mail/preview', { subject: fill(document.getElementById('tplSubject').value), body: fill(document.getElementById('tplBody').value) });
+          document.getElementById('tplPrevHtml').srcdoc = d.html;
+        } catch (err) { /* the text preview still works */ }
+      }, 400);
+    }
+    let tplHtmlTimer = null, tplMode = 'html';
+    function setTplMode(mode) {
+      tplMode = mode;
+      document.getElementById('tplPrevHtml').classList.toggle('hidden', mode !== 'html');
+      document.getElementById('tplPrevBody').classList.toggle('hidden', mode === 'html');
+      for (const [m, id] of [['html', 'tplModeHtml'], ['text', 'tplModeText']])
+        document.getElementById(id).className = 'px-2.5 py-1 text-[11px] ' + (m === mode ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-white');
     }
     async function saveTemplate() {
       const t = curTpl();

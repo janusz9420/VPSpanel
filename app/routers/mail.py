@@ -81,6 +81,13 @@ def test(payload: TestIn, request: Request):
     return {"status": "sent", "to": to}
 
 
+@router.post("/preview")
+def preview(payload: TemplateIn, request: Request):
+    """The graphic version of a (filled-in) template, for the preview in Settings."""
+    require_admin(request)
+    return {"html": mailer.to_html(payload.subject[:300], payload.body[:20000], mailer.logo_data_uri())}
+
+
 @router.put("/templates/{key}")
 def save_template(key: str, payload: TemplateIn, request: Request):
     require_admin(request)
