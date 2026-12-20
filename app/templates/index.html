@@ -1480,6 +1480,7 @@
           </div>
 
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="qsFtp" type="checkbox" checked /> Utwórz konto SFTP (wgrywanie plików)</label>
+          <label class="flex items-center gap-2 text-sm text-zinc-300 ml-6"><input id="qsFtpKey" type="checkbox" checked /> Logowanie kluczem SSH zamiast hasła (klucz w załączniku e-maila do klienta)</label>
           <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, SFTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez SFTP/FTP.</p>
           <div id="qsErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
           <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Utwórz stronę i wyślij dane klientowi</button>
@@ -1561,7 +1562,7 @@
         existing_user: existing ? document.getElementById('qsExistingUser').value : '',
         app: document.getElementById('qsApp').value, db_engine: document.getElementById('qsDb').value,
         disk_mb: limitMb('qsDisk'), db_mb: limitMb('qsDbSize'),
-        ftp: document.getElementById('qsFtp').checked,
+        ftp: document.getElementById('qsFtp').checked, ftp_key: document.getElementById('qsFtpKey').checked,
       };
       try {
         if (!body.domain) throw new Error(qsDomMode() === 'sub' ? 'Wpisz albo wygeneruj nazwę adresu strony' : 'Wpisz domenę klienta');

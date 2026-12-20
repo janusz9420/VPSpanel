@@ -24,6 +24,7 @@ class ProvisionIn(BaseModel):
     db_engine: str = "mysql"
     app: str = "wordpress"
     ftp: bool = True
+    ftp_key: bool = True  # SFTP with an SSH key (sent as an attachment), password login off
 
 
 class ResendIn(BaseModel):
@@ -145,7 +146,7 @@ def create(payload: ProvisionIn, request: Request):
     cfg = {
         "domain": domain, "username": username, "new_user": new_user, "email": email,
         "disk_mb": payload.disk_mb, "db_mb": payload.db_mb if payload.db_engine != "none" else 0,
-        "db_engine": payload.db_engine, "app": payload.app, "ftp": payload.ftp,
+        "db_engine": payload.db_engine, "app": payload.app, "ftp": payload.ftp, "ftp_key": payload.ftp_key,
         "panel_url": f"{request.url.scheme}://{request.url.netloc}", "server_host": host,
         "admin": current_user(request)["username"],
     }

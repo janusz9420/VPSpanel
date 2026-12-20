@@ -56,7 +56,7 @@ def send_welcome(domain: str, to: Optional[List[str]] = None) -> None:
         raise RuntimeError("Dane dostępowe zostały już wysłane i usunięte z pamięci panelu. Zresetuj hasła, aby wysłać nowe.")
     recipients = to or p["to"]
     subject, body = mailer.render_template("welcome", p["values"])
-    mailer.send(recipients, subject, body)
+    mailer.send(recipients, subject, body, attachments=p.get("files") or [])
     with _lock:
         _pending.pop(domain, None)  # forget the passwords as soon as they are delivered
         if domain in _jobs:
@@ -73,6 +73,7 @@ def run(cfg: dict) -> None:
                   limit_bazy=fmt_mb(cfg["db_mb"]) if cfg["db_engine"] != "none" else "—")
     record = {"owner": username, "limits": {"disk_mb": cfg["disk_mb"], "db_mb": cfg["db_mb"]},
               "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "created_by": cfg["admin"]}
+    files: list = []  # (filename, bytes) attached to the welcome e-mail
     try:
         runtime = "static" if cfg["app"] == "static" else "php"
         _step(domain, "Tworzenie domeny i konfiguracji nginx")
@@ -146,13 +147,35 @@ def run(cfg: dict) -> None:
             from app import sftp
             if sftp.enabled(ftp_user):
                 _step(domain, "Konto SFTP", "done", ftp_user)
+                if cfg.get("ftp_key", True):
+                    # a key instead of the password: the private half goes only to the client, attached to the
+                    # welcome e-mail (kept in memory until it is sent, like the passwords); password login off
+                    _step(domain, "Klucz SSH do SFTP (logowanie hasłem wyłączone)")
+                    from app import sshkeys
+                    label = "Klucz SSH do SFTP (logowanie hasłem wyłączone)"
+                    try:
+                        gen = sshkeys.generate(ftp_user, f"{ftp_user}@{domain}")
+                    except (RuntimeError, ValueError) as e:  # the password keeps working
+                        gen = None
+                        _step(domain, label, "error", f"{e} — konto loguje się hasłem; klucz dodasz w oknie „Klucze SSH” konta")
+                    if gen:
+                        keyfile = f"{ftp_user}_{domain.replace('.', '-')}_ed25519"
+                        files.append((keyfile, gen["private_key"].encode()))
+                        values.update(ftp_klucz=f"plik {keyfile} w załączniku", ftp_klucz_jak=mailer.KEY_HOWTO)
+                        try:
+                            sshkeys.set_key_only(ftp_user, True)
+                            values.update(ftp_haslo="wyłączone — logujesz się kluczem SSH")
+                            _step(domain, label, "done", gen["key"].get("fingerprint", ""))
+                        except (RuntimeError, ValueError) as e:  # key sent, the password stays on
+                            _step(domain, label, "error", f"klucz utworzony, ale hasła nie udało się wyłączyć: {e} — "
+                                  "wyłączysz je w oknie „Klucze SSH” konta")
             else:  # the account and FTP work; SFTP can be switched on later from the site page
                 _step(domain, "Konto SFTP", "error",
                       f"{ftp_user}: konto utworzone, ale SFTP się nie włączyło — na stronie domeny kliknij „Włącz SFTP”, żeby zobaczyć powód")
 
         siteapps.forget_usage(domain)
         with _lock:
-            _pending[domain] = {"to": [cfg["email"]], "values": values}
+            _pending[domain] = {"to": [cfg["email"]], "values": values, "files": files}
             _jobs[domain].update(state="done", notes=notes)
     except Exception as e:  # noqa: BLE001 — every failure is shown in full
         with _lock:

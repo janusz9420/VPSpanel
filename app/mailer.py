@@ -12,12 +12,15 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from app.users import CONFIG_DIR, _write_private
 
 MAIL_FILE = CONFIG_DIR / "mail.json"
 DEFAULT_SMTP = {"host": "localhost", "port": 25, "security": "none", "username": "", "password": "", "sender": ""}
+
+KEY_HOWTO = ("FileZilla: Menedżer stron → protokół SFTP → Typ logowania „Plik z kluczem” → wskaż plik z załącznika. "
+             "Terminal: sftp -i ścieżka/do/pliku login@serwer (inny port: dodaj -P numer).")
 
 TEMPLATES: Dict[str, dict] = {
     "welcome": {
@@ -51,6 +54,8 @@ PLIKI STRONY (SFTP)
 Serwer: {{ftp_serwer}}, port {{ftp_port}}, protokół SFTP (np. w FileZilli)
 Login: {{ftp_login}}
 Hasło: {{ftp_haslo}}
+Klucz SSH: {{ftp_klucz}}
+Jak użyć klucza: {{ftp_klucz_jak}}
 
 LIMITY
 Miejsce na pliki: {{limit_dysku}}
@@ -65,6 +70,7 @@ Pozdrawiamy""",
             "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_nazwa": "Nazwa bazy",
             "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy",
             "ftp_serwer": "Serwer SFTP", "ftp_port": "Port SFTP", "ftp_login": "Login SFTP", "ftp_haslo": "Hasło SFTP",
+            "ftp_klucz": "Klucz SSH do SFTP (plik w załączniku)", "ftp_klucz_jak": "Jak połączyć się kluczem",
             "limit_dysku": "Limit miejsca na pliki", "limit_bazy": "Limit bazy danych",
         },
         "sample": {
@@ -73,7 +79,8 @@ Pozdrawiamy""",
             "adres_panelu": "https://203.0.113.10:8080", "login_panelu": "mojsklep", "haslo_panelu": "Xk3pL9qWm2Rt7vB4",
             "baza_silnik": "MySQL / MariaDB", "baza_serwer": "localhost", "baza_nazwa": "mojsklep_woo",
             "baza_uzytkownik": "mojsklep_woo", "baza_haslo": "a8Fh2kLq9Zx4Wp7N", "ftp_serwer": "203.0.113.10", "ftp_port": "22",
-            "ftp_login": "mojsklep_ftp", "ftp_haslo": "Qm5Tz8Lp2Vc6Hx9R", "limit_dysku": "5 GB", "limit_bazy": "1 GB",
+            "ftp_login": "mojsklep_ftp", "ftp_haslo": "wyłączone — logujesz się kluczem SSH",
+            "ftp_klucz": "plik mojsklep_ftp_mojsklep-pl_ed25519 w załączniku", "ftp_klucz_jak": KEY_HOWTO, "limit_dysku": "5 GB", "limit_bazy": "1 GB",
         },
     },
     "limit_warning": {
@@ -168,6 +175,8 @@ def render_template(key: str, values: Dict[str, str]) -> tuple:
     body = t["body"]
     if "ftp_port" not in body:  # a template saved before {{ftp_port}} existed
         body = body.replace("port 22,", "port {{ftp_port}},")
+    if "ftp_klucz" not in body and values.get("ftp_klucz", "—") != "—":  # saved before SFTP keys: add the key lines
+        body = body.replace("{{ftp_haslo}}\n", "{{ftp_haslo}}\nKlucz SSH: {{ftp_klucz}}\nJak użyć klucza: {{ftp_klucz_jak}}\n", 1)
     return render(t["subject"], values), render(body, values)
 
 
@@ -269,7 +278,7 @@ Wiadomość wysłana automatycznie przez panel serwera. Nie przekazuj tych danyc
 </table></td></tr></table></body></html>"""
 
 
-def send(to: List[str], subject: str, body: str) -> None:
+def send(to: List[str], subject: str, body: str, attachments: Optional[List[tuple]] = None) -> None:
     if not to:
         raise ValueError("Brak adresu odbiorcy")
     smtp = load_smtp()
@@ -283,6 +292,8 @@ def send(to: List[str], subject: str, body: str) -> None:
     msg.add_alternative(to_html(subject, body, f"cid:{LOGO_CID}" if has_logo else ""), subtype="html")  # plain text stays as fallback
     if has_logo:  # the logo travels inside the message, so it shows without loading pictures from the web
         msg.get_payload()[1].add_related(LOGO_FILE.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>", filename="logo.png")
+    for name, data in attachments or []:  # e.g. the client's SSH private key
+        msg.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
     host, port, security = smtp.get("host") or "localhost", int(smtp.get("port") or 25), smtp.get("security", "none")
     if security == "ssl":
         server = smtplib.SMTP_SSL(host, port, timeout=20, context=ssl.create_default_context())
