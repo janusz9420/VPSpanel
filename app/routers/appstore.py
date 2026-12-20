@@ -222,10 +222,17 @@ def _apt(pkgs) -> None:
         raise RuntimeError(cmd_error(res, "apt-get install " + " ".join(pkgs)))
 
 
-def _ufw_allow(rule: str, comment: str) -> None:
+def _ufw_allow(rule: str, comment: str) -> str:
+    """Open a port in UFW when it is on; returns a note for the admin either way."""
+    if not shutil.which("ufw"):
+        return f"Zapora UFW nie jest zainstalowana — port {rule} jest dostępny, chyba że blokuje go zapora dostawcy VPS."
     st = run_cmd(["ufw", "status"])
-    if st.ok and "Status: active" in st.stdout:
-        run_cmd(["ufw", "allow", rule, "comment", comment])
+    if not (st.ok and "Status: active" in st.stdout):
+        return f"Zapora UFW jest wyłączona — port {rule} jest dostępny, chyba że blokuje go zapora dostawcy VPS."
+    res = run_cmd(["ufw", "allow", rule, "comment", comment])
+    if not res.ok:
+        return "Nie udało się otworzyć portu w zaporze: " + cmd_error(res, f"ufw allow {rule}")[:300]
+    return f"Otwarto port {rule} w zaporze UFW. Jeśli dostawca VPS ma własną zaporę, otwórz go też tam."
 
 
 def _php_sock() -> str:
@@ -249,9 +256,7 @@ def _setup_vsftpd() -> list:
         with shells.open("a", encoding="utf-8") as f:
             f.write("/usr/sbin/nologin\n")
     run_cmd(["systemctl", "restart", "vsftpd"])
-    _ufw_allow("21/tcp", "FTP")
-    _ufw_allow("40000:40100/tcp", "FTP pasywny")
-    return ["FTP: port 21 + porty pasywne 40000-40100 (otwarte w zaporze, jeśli jest włączona)"]
+    return ["FTP: port 21 + porty pasywne 40000-40100", _ufw_allow("21/tcp", "FTP"), _ufw_allow("40000:40100/tcp", "FTP pasywny")]
 
 
 def _setup_fail2ban() -> list:
@@ -308,12 +313,14 @@ def _setup_adminer() -> list:
     # start nginx if it was not running (reload alone does nothing then), then check it answers
     run_cmd(["systemctl", "enable", "--now", "nginx"])
     run_cmd(["systemctl", "reload", "nginx"])
-    _ufw_allow(f"{ADMINER_PORT}/tcp", "Adminer")
+    fw = _ufw_allow(f"{ADMINER_PORT}/tcp", "Adminer")
     check = run_cmd(["curl", "-ks", "-o", "/dev/null", "-w", "%{http_code}", f"https://127.0.0.1:{ADMINER_PORT}/"], timeout=30)
-    if check.stdout.strip() not in ("200", "302", "403"):
+    code = check.stdout.strip()
+    # any answer from nginx counts (Adminer may redirect, e.g. 303); only 000 (no connection) and 5xx are failures
+    if not code.isdigit() or code == "000" or code.startswith("5"):
         st = run_cmd(["systemctl", "status", "nginx", "--no-pager", "-n", "10"])
         raise RuntimeError(f"Adminer nie odpowiada na porcie {ADMINER_PORT} (nginx: {check.stdout.strip() or 'brak odpowiedzi'}).\n{st.stdout[-1200:]}")
-    return [f"Adminer: https://<adres-serwera>:{ADMINER_PORT} — logujesz się użytkownikiem i hasłem bazy danych"]
+    return [f"Adminer: https://<adres-serwera>:{ADMINER_PORT} — logujesz się użytkownikiem i hasłem bazy danych", fw]
 
 
 def install(cid: str) -> list:
