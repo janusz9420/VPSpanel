@@ -597,6 +597,17 @@
           </div>
         </div>
 
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div class="max-w-2xl">
+              <h3 class="text-sm font-semibold text-white">Logowanie do serwera kluczem SSH (root)</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Klucz jest bezpieczniejszy od hasła — nie da się go zgadnąć. Dodaj klucz ze swojego komputera albo wygeneruj nowy i pobierz go.</p>
+            </div>
+            <button onclick="openSshKeys('root')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Klucze SSH</button>
+          </div>
+          <div id="rootKeysSummary" class="text-xs text-zinc-400 mt-2"></div>
+        </div>
+
         <form onsubmit="saveBaseDomain(event)" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 space-y-3">
           <div>
             <h3 class="text-sm font-semibold text-white">Domena serwera (adresy dla klientów bez domeny)</h3>
@@ -760,6 +771,16 @@
   </div>
 
   <!-- Unified Modal Dialog -->
+  <div id="sshKeysModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111113] border border-zinc-800 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
+      <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
+        <h3 id="sshKeysTitle" class="text-sm font-semibold text-white">Klucze SSH</h3>
+        <button onclick="closeSshKeys()" class="text-zinc-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+      <div id="sshKeysBody" class="p-6 space-y-5 text-sm"></div>
+    </div>
+  </div>
+
   <div id="appModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div id="modalBox" class="bg-[#111113] border border-zinc-800 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden max-h-[92vh] overflow-y-auto">
       <div class="px-6 py-4 border-b border-zinc-800 flex items-center justify-between">
@@ -1093,7 +1114,7 @@
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
       if (view === 'firewall') loadFirewall();
-      if (view === 'settings') { loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); loadAdminEmails(); }
+      if (view === 'settings') { loadRootKeysSummary(); loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); loadAdminEmails(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
       if (view === 'users') { loadUsers(); loadLoginLog(); }
@@ -1990,9 +2011,133 @@
               <div class="text-xs text-zinc-500">${escapeHtml(a.home)}</div></div>
             <div class="flex gap-2">
             ${!a.sftp && me && me.role === 'admin' ? `<button onclick="enableSFTP(${jsArg(a.username)})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Włącz SFTP</button>` : ''}
+            ${a.sftp ? `<button onclick="openSshKeys(${jsArg(a.username)})" title="Logowanie kluczem zamiast hasła" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Klucze SSH</button>` : ''}
             <button onclick="deleteFTP('${escapeHtml(a.username)}')" class="px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button></div>
           </div>`).join('') + '</div>';
       } catch (_) {}
+    }
+
+    // ---------- SSH keys (an SFTP account of the open site, or root) ----------
+    let sshKeysCtx = null, sshKeysData = null, sshNewKey = null;
+    function sshKeysBase(user) {
+      return user === 'root' ? '/api/security/ssh-keys'
+        : `/api/domains/${encodeURIComponent(activeDomain)}/ftp/${encodeURIComponent(user)}/keys`;
+    }
+    async function loadRootKeysSummary() {
+      const el = document.getElementById('rootKeysSummary');
+      if (!el || !me || me.role !== 'admin') return;
+      try {
+        const res = await fetch('/api/security/ssh-keys'); const d = await readJson(res);
+        if (!res.ok) return;
+        const n = d.keys.filter(k => k.fingerprint).length;
+        el.innerHTML = `Kluczy: <b class="text-white">${n}</b> · ` + (d.key_only
+          ? '<span class="text-emerald-400">root loguje się tylko kluczem</span>'
+          : '<span class="text-amber-400">root może logować się też hasłem</span>');
+      } catch (_) {}
+    }
+    function openSshKeys(user) {
+      sshKeysCtx = { user, host: user === 'root' ? location.hostname : activeDomain };
+      sshNewKey = null;
+      document.getElementById('sshKeysTitle').textContent = user === 'root' ? 'Klucze SSH — root' : `Klucze SSH — ${user}`;
+      document.getElementById('sshKeysBody').innerHTML = '<div class="text-zinc-400">Ładowanie…</div>';
+      document.getElementById('sshKeysModal').classList.remove('hidden');
+      refreshSshKeys();
+    }
+    function closeSshKeys() {
+      document.getElementById('sshKeysModal').classList.add('hidden');
+      sshNewKey = null;  // the private key is gone from the page too
+      if (sshKeysCtx && sshKeysCtx.user === 'root') loadRootKeysSummary();
+    }
+    async function refreshSshKeys() {
+      try {
+        const res = await fetch(sshKeysBase(sshKeysCtx.user)); const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        sshKeysData = d; renderSshKeys();
+      } catch (err) { document.getElementById('sshKeysBody').innerHTML = `<div class="text-red-400">${escapeHtml(err.message)}</div>`; }
+    }
+    function sshLoginCmd() {
+      const u = sshKeysCtx.user, h = sshKeysCtx.host, f = sshNewKey ? sshNewKey.filename : 'TWÓJ_KLUCZ';
+      return u === 'root' ? `ssh -i ${f} root@${h}` : `sftp -i ${f} ${u}@${h}`;
+    }
+    function renderSshKeys() {
+      const d = sshKeysData, user = sshKeysCtx.user, isRoot = user === 'root';
+      const keys = d.keys || [], real = keys.filter(k => k.fingerprint);
+      let html = '';
+      if (sshNewKey) {
+        html += `<div class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 space-y-2">
+          <div class="text-emerald-300 font-medium">Klucz gotowy — pobierz go teraz</div>
+          <div class="text-xs text-zinc-300">Serwer nie zachował klucza prywatnego: po zamknięciu tego okna nie da się go pobrać ponownie (można wtedy wygenerować nowy).</div>
+          <button onclick="downloadSshKey()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">⬇ Pobierz klucz prywatny (${escapeHtml(sshNewKey.filename)})</button>
+          <div class="text-xs text-zinc-400 pt-1">Jak się zalogować:</div>
+          <ul class="text-xs text-zinc-300 list-disc pl-5 space-y-1">
+            <li>Zapisz plik w folderze <code class="text-zinc-200">.ssh</code> w swoim katalogu domowym (Windows: <code class="text-zinc-200">C:\\Users\\TWOJA_NAZWA\\.ssh</code>).</li>
+            <li>W terminalu: <code class="text-sky-300 select-all">${escapeHtml(sshLoginCmd())}</code></li>
+            ${isRoot ? '' : '<li>FileZilla / WinSCP: protokół SFTP, port 22, login konta, a zamiast hasła wskaż pobrany plik klucza (FileZilla: Menedżer stron → Typ logowania: Plik z kluczem).</li>'}
+          </ul></div>`;
+      }
+      html += `<div><div class="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-2">Dodane klucze</div>` + (keys.length
+        ? '<ul class="divide-y divide-zinc-800 border border-zinc-800 rounded-lg">' + keys.map(k => `<li class="px-3 py-2 flex justify-between items-center gap-3">
+            <div class="min-w-0"><div class="text-white text-sm truncate">${escapeHtml(k.comment || '(bez opisu)')} <span class="text-[11px] text-zinc-500">${escapeHtml(k.type)}</span></div>
+              <div class="font-mono text-[11px] text-zinc-500 truncate">${escapeHtml(k.fingerprint || 'wpisany ręcznie na serwerze — panel go nie zmienia')}</div></div>
+            ${k.fingerprint ? `<button onclick="removeSshKey(${jsArg(k.fingerprint)})" class="shrink-0 px-2.5 py-1 rounded bg-red-600/80 hover:bg-red-600 text-xs text-white">Usuń</button>` : ''}</li>`).join('') + '</ul>'
+        : '<div class="text-zinc-500 text-sm">Brak kluczy — teraz logowanie działa tylko hasłem.</div>') + '</div>';
+      html += `<div class="grid sm:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-zinc-800 p-4 space-y-2">
+          <div class="text-white font-medium text-sm">Wygeneruj nowy klucz</div>
+          <div class="text-xs text-zinc-400">Panel utworzy klucz ed25519 i da go do pobrania. Hasło do klucza jest opcjonalne — chroni plik, gdyby ktoś go ukradł.</div>
+          <input id="sshKeyPass" type="password" autocomplete="new-password" placeholder="Hasło do klucza (opcjonalne)" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-white">
+          <button onclick="generateSshKey()" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Wygeneruj i pobierz</button>
+        </div>
+        <div class="rounded-lg border border-zinc-800 p-4 space-y-2">
+          <div class="text-white font-medium text-sm">Dodaj swój klucz publiczny</div>
+          <div class="text-xs text-zinc-400">Masz już klucz? Wklej zawartość pliku <code>.pub</code> (np. <code>~/.ssh/id_ed25519.pub</code>). Nigdy nie wklejaj klucza prywatnego.</div>
+          <textarea id="sshKeyPub" rows="3" placeholder="ssh-ed25519 AAAA… ja@laptop" class="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs font-mono text-white"></textarea>
+          <button onclick="addSshKey()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Dodaj klucz</button>
+        </div></div>`;
+      html += `<div class="rounded-lg border ${d.key_only ? 'border-emerald-500/30' : 'border-zinc-800'} p-4 flex flex-wrap justify-between items-center gap-3">
+        <div class="max-w-md"><div class="text-white font-medium text-sm">${d.key_only ? 'Logowanie hasłem jest wyłączone' : 'Logowanie hasłem jest włączone'}</div>
+          <div class="text-xs text-zinc-400 mt-0.5">${d.key_only ? 'Wejść można tylko kluczem.' : (isRoot
+            ? 'Po wyłączeniu root zaloguje się tylko kluczem. Najpierw sprawdź, że logowanie kluczem działa.'
+            : 'Po wyłączeniu na to konto wejdzie się tylko kluczem (FTP z hasłem dalej działa, SFTP — tylko kluczem). Najpierw sprawdź, że logowanie kluczem działa.')}</div></div>
+        <button onclick="toggleKeyOnly(${!d.key_only})" ${!d.key_only && !real.length ? 'disabled title="Najpierw dodaj klucz"' : ''} class="px-3.5 py-1.5 rounded-lg text-xs font-medium text-white disabled:opacity-40 ${d.key_only ? 'bg-zinc-800 hover:bg-zinc-700 border border-zinc-700' : 'bg-amber-600 hover:bg-amber-500'}">${d.key_only ? 'Włącz z powrotem hasło' : 'Wyłącz logowanie hasłem'}</button></div>`;
+      document.getElementById('sshKeysBody').innerHTML = html;
+    }
+    async function generateSshKey() {
+      const pass = document.getElementById('sshKeyPass').value;
+      try {
+        sshNewKey = await api(sshKeysBase(sshKeysCtx.user) + '/generate', { passphrase: pass });
+        downloadSshKey();
+        await refreshSshKeys();
+      } catch (err) { showAlert(err.message, true); }
+    }
+    function downloadSshKey() {
+      if (!sshNewKey) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([sshNewKey.private_key], { type: 'application/octet-stream' }));
+      a.download = sshNewKey.filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    async function addSshKey() {
+      const v = document.getElementById('sshKeyPub').value.trim();
+      if (!v) return;
+      try { await api(sshKeysBase(sshKeysCtx.user), { public_key: v }); showAlert('Klucz dodany.'); refreshSshKeys(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+    async function removeSshKey(fp) {
+      if (!confirm('Usunąć ten klucz? Kto go używa, nie zaloguje się nim więcej.')) return;
+      try { await api(sshKeysBase(sshKeysCtx.user) + '/remove', { fingerprint: fp }); refreshSshKeys(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+    async function toggleKeyOnly(enabled) {
+      if (enabled && !confirm('Wyłączyć logowanie hasłem?\n\nUpewnij się, że logowanie kluczem działa — inaczej stracisz dostęp przez SSH/SFTP. Hasło można włączyć z powrotem tutaj, w panelu.')) return;
+      try {
+        const url = sshKeysCtx.user === 'root' ? '/api/security/ssh-keys/key-only'
+          : `/api/domains/${encodeURIComponent(activeDomain)}/ftp/${encodeURIComponent(sshKeysCtx.user)}/key-only`;
+        const d = await api(url, { enabled });
+        if (d.note) showAlert(d.note);
+        refreshSshKeys();
+      } catch (err) { showAlert(err.message, true); }
     }
 
     async function enableSFTP(uname) {

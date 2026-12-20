@@ -15,6 +15,8 @@ from app.system import cmd_error, run_cmd
 
 GROUP = "vps-sftp"
 RO_GROUP = "vps-sftp-ro"  # accounts over their disk limit: SFTP read-only until space is freed
+KEY_GROUP = "vps-sftp-key"  # accounts that log in with an SSH key only (password off)
+KEYS_DIR = "/etc/ssh/vps-panel-keys"  # keys of SFTP accounts, outside the site folders
 SFTP_ROOT = Path("/srv/sftp")
 SSHD_CONFIG = Path("/etc/ssh/sshd_config")
 FSTAB = Path("/etc/fstab")
@@ -24,13 +26,18 @@ END = "# --- vps-panel sftp: end ---"
 _COMMON = f"""    ChrootDirectory {SFTP_ROOT.as_posix()}/%u
     PasswordAuthentication yes
     AuthenticationMethods any
+    AuthorizedKeysFile {KEYS_DIR}/%u
     AllowTcpForwarding no
     AllowAgentForwarding no
     X11Forwarding no
     PermitTunnel no
 """
-# sshd uses the first value it finds for each setting, so the read-only block goes first
+# sshd uses the first value it finds for each setting, so the key-only block goes first
+# (it only turns the password off), then the read-only block
 BLOCK = f"""{BEGIN}
+Match Group {KEY_GROUP}
+    PasswordAuthentication no
+    AuthenticationMethods publickey
 Match Group {RO_GROUP}
     ForceCommand internal-sftp -R
 {_COMMON}Match Group {GROUP}
@@ -49,6 +56,7 @@ def ensure_sshd() -> None:
     """Create the group and add the Match block to sshd_config once; check the config with sshd -t."""
     run_cmd(["groupadd", "-f", GROUP])
     run_cmd(["groupadd", "-f", RO_GROUP])
+    run_cmd(["groupadd", "-f", KEY_GROUP])
     text = SSHD_CONFIG.read_text(encoding="utf-8") if SSHD_CONFIG.exists() else ""
     if BEGIN in text and END in text:
         start, end = text.index(BEGIN), text.index(END) + len(END)

@@ -466,12 +466,102 @@ def delete_ftp_account(domain: str, username: str, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     require_domain(request, domain)
     _ftp_account(domain, username)  # only this site's FTP accounts, never other system users
-    from app import sftp
+    from app import sftp, sshkeys
     sftp.disable(username)
+    sshkeys.forget(username)
     res = run_cmd(["userdel", username])
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res, "Usuwanie konta FTP"))
     return {"status": "deleted", "username": username}
+
+
+# ---------- SSH keys of an SFTP account (the client of the site manages them)
+
+class KeyAdd(BaseModel):
+    public_key: str
+
+
+class KeyGenerate(BaseModel):
+    passphrase: str = ""
+
+
+class KeyRemove(BaseModel):
+    fingerprint: str
+
+
+class KeyOnly(BaseModel):
+    enabled: bool
+
+
+def _key_account(domain: str, username: str, request: Request) -> str:
+    try:
+        domain = validate_domain(domain)
+        username = validate_identifier(username)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    require_domain(request, domain)
+    _ftp_account(domain, username)  # only this site's SFTP accounts, never root or other system users
+    return username
+
+
+@router.get("/{domain}/ftp/{username}/keys")
+def ftp_keys(domain: str, username: str, request: Request):
+    username = _key_account(domain, username, request)
+    from app import sftp, sshkeys
+    return {"username": username, "keys": sshkeys.list_keys(username), "key_only": sshkeys.key_only(username),
+            "sftp": sftp.enabled(username)}
+
+
+@router.post("/{domain}/ftp/{username}/keys")
+def ftp_key_add(domain: str, username: str, payload: KeyAdd, request: Request):
+    username = _key_account(domain, username, request)
+    from app import sftp, sshkeys
+    try:
+        sftp.ensure_sshd()
+        return {"key": sshkeys.add_key(username, payload.public_key)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/{domain}/ftp/{username}/keys/generate")
+def ftp_key_generate(domain: str, username: str, payload: KeyGenerate, request: Request):
+    """New key pair: the public half is added, the private half comes back once and is not kept."""
+    username = _key_account(domain, username, request)
+    from app import sftp, sshkeys
+    try:
+        sftp.ensure_sshd()
+        out = sshkeys.generate(username, f"{username}@{domain}", payload.passphrase)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    out["filename"] = f"{username}_{domain}_ed25519"
+    return out
+
+
+@router.post("/{domain}/ftp/{username}/keys/remove")
+def ftp_key_remove(domain: str, username: str, payload: KeyRemove, request: Request):
+    username = _key_account(domain, username, request)
+    from app import sshkeys
+    try:
+        sshkeys.remove_key(username, payload.fingerprint)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}
+
+
+@router.post("/{domain}/ftp/{username}/key-only")
+def ftp_key_only(domain: str, username: str, payload: KeyOnly, request: Request):
+    username = _key_account(domain, username, request)
+    from app import sshkeys
+    try:
+        return {"ok": True, "note": sshkeys.set_key_only(username, payload.enabled)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/ftp")

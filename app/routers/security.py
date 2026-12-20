@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
-from app import secscan
+from app import secscan, sshkeys
 from app.users import require_admin
 
 router = APIRouter(prefix="/api/security", tags=["security"])
@@ -25,3 +26,71 @@ def lynis_start(request: Request):
     require_admin(request)
     secscan.start_lynis()
     return secscan.lynis_status()
+
+
+# ---------- root's SSH keys (admin only)
+
+class KeyAdd(BaseModel):
+    public_key: str
+
+
+class KeyGenerate(BaseModel):
+    passphrase: str = ""
+
+
+class KeyRemove(BaseModel):
+    fingerprint: str
+
+
+class KeyOnly(BaseModel):
+    enabled: bool
+
+
+@router.get("/ssh-keys")
+def root_keys(request: Request):
+    require_admin(request)
+    return {"user": "root", "keys": sshkeys.list_keys(sshkeys.ROOT), "key_only": sshkeys.key_only(sshkeys.ROOT)}
+
+
+@router.post("/ssh-keys")
+def root_key_add(payload: KeyAdd, request: Request):
+    require_admin(request)
+    try:
+        return {"key": sshkeys.add_key(sshkeys.ROOT, payload.public_key)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/ssh-keys/generate")
+def root_key_generate(payload: KeyGenerate, request: Request):
+    require_admin(request)
+    host = (request.url.hostname or "server").replace(":", "")
+    try:
+        out = sshkeys.generate(sshkeys.ROOT, f"root@{host}", payload.passphrase)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    out["filename"] = f"root_{host}_ed25519"
+    return out
+
+
+@router.post("/ssh-keys/remove")
+def root_key_remove(payload: KeyRemove, request: Request):
+    require_admin(request)
+    try:
+        sshkeys.remove_key(sshkeys.ROOT, payload.fingerprint)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}
+
+
+@router.post("/ssh-keys/key-only")
+def root_key_only(payload: KeyOnly, request: Request):
+    require_admin(request)
+    try:
+        return {"ok": True, "note": sshkeys.set_key_only(sshkeys.ROOT, payload.enabled)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
