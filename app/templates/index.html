@@ -1295,6 +1295,29 @@
     // ---------- quick site wizard ----------
     const DISK_STEPS = [100, 250, 500, 1024, 2048, 3072, 5120, 10240, 15360, 20480, 30720, 51200, 76800, 102400, 153600, 204800, 307200, 512000];
     const DB_STEPS = [50, 100, 250, 500, 1024, 2048, 3072, 5120, 10240, 20480, 51200, 102400];
+    // A limit = a slider for quick picks plus a box for the exact amount (MB or GB)
+    function limitField(id, label, steps, mb, onchange) {
+      const big = mb >= 1024 && mb % 1024 === 0 || mb >= 10240;
+      return `<div class="flex justify-between items-center gap-2 text-xs"><span class="text-zinc-400">${label}</span>
+          <span class="flex items-center gap-1"><input id="${id}Num" type="number" min="0" step="any" value="${big ? +(mb / 1024).toFixed(2) : mb}" oninput="limitTyped('${id}');${onchange}" class="w-20 px-2 py-1 rounded bg-[#09090b] border border-zinc-700 text-right text-white font-semibold" />
+          <select id="${id}Unit" onchange="limitTyped('${id}');${onchange}" class="px-1.5 py-1 rounded bg-[#09090b] border border-zinc-700 text-white"><option value="1"${big ? '' : ' selected'}>MB</option><option value="1024"${big ? ' selected' : ''}>GB</option></select></span></div>
+        <input id="${id}" type="range" min="0" max="${steps.length - 1}" value="${nearestStep(steps, mb)}" data-steps="${steps.join(',')}" oninput="limitSlid('${id}');${onchange}" class="w-full mt-2 accent-emerald-500" />`;
+    }
+    const nearestStep = (arr, v) => arr.reduce((bi, x, i) => Math.abs(x - v) < Math.abs(arr[bi] - v) ? i : bi, 0);
+    function limitSlid(id) {
+      const el = document.getElementById(id), mb = +el.dataset.steps.split(',')[el.value];
+      const big = mb >= 1024;
+      document.getElementById(id + 'Unit').value = big ? '1024' : '1';
+      document.getElementById(id + 'Num').value = big ? +(mb / 1024).toFixed(2) : mb;
+    }
+    function limitTyped(id) {
+      const el = document.getElementById(id);
+      el.value = nearestStep(el.dataset.steps.split(',').map(Number), limitMb(id));
+    }
+    const limitMb = id => Math.round((parseFloat(document.getElementById(id + 'Num').value) || 0) * +document.getElementById(id + 'Unit').value);
+    function limitDisable(id, off) {
+      ['', 'Num', 'Unit'].forEach(sfx => { document.getElementById(id + sfx).disabled = off; });
+    }
     const fmtMB = mb => mb >= 1024 ? `${(mb / 1024).toFixed(mb % 1024 ? 1 : 0)} GB` : `${mb} MB`;
     let wizDefaults = null, wizPoll = null, qsUserTouched = false, qsDomainTimer = null;
 
@@ -1353,18 +1376,16 @@
 
           <div class="space-y-4 rounded-lg border border-zinc-800 p-4">
             <div>
-              <div class="flex justify-between text-xs"><span class="text-zinc-400">Miejsce na pliki strony i pocztę</span><span id="qsDiskVal" class="font-semibold text-white"></span></div>
-              <input id="qsDisk" type="range" min="0" max="${DISK_STEPS.length - 1}" value="6" oninput="qsSliders()" class="w-full mt-2 accent-emerald-500" />
+              ${limitField('qsDisk', 'Miejsce na pliki strony i pocztę', DISK_STEPS, 5120, 'qsSliders()')}
             </div>
             <div id="qsDbBox">
-              <div class="flex justify-between text-xs"><span class="text-zinc-400">Miejsce na bazę danych</span><span id="qsDbVal" class="font-semibold text-white"></span></div>
-              <input id="qsDbSize" type="range" min="0" max="${DB_STEPS.length - 1}" value="4" oninput="qsSliders()" class="w-full mt-2 accent-emerald-500" />
+              ${limitField('qsDbSize', 'Miejsce na bazę danych', DB_STEPS, 1024, 'qsSliders()')}
             </div>
             <p id="qsDiskInfo" class="text-[11px] text-zinc-500"></p>
           </div>
 
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="qsFtp" type="checkbox" checked /> Utwórz konto SFTP (wgrywanie plików)</label>
-          <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, SFTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez FTP.</p>
+          <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, SFTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez SFTP/FTP.</p>
           <div id="qsErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
           <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Utwórz stronę i wyślij dane klientowi</button>
         </form>`;
@@ -1426,12 +1447,10 @@
       qsSliders();
     }
     function qsSliders() {
-      const disk = DISK_STEPS[document.getElementById('qsDisk').value], dbmb = DB_STEPS[document.getElementById('qsDbSize').value];
+      const disk = limitMb('qsDisk'), dbmb = limitMb('qsDbSize');
       const noDb = document.getElementById('qsDb').value === 'none';
-      document.getElementById('qsDiskVal').textContent = fmtMB(disk);
-      document.getElementById('qsDbVal').textContent = noDb ? '—' : fmtMB(dbmb);
       document.getElementById('qsDbBox').classList.toggle('opacity-40', noDb);
-      document.getElementById('qsDbSize').disabled = noDb;
+      limitDisable('qsDbSize', noDb);
       const free = wizDefaults.disk && wizDefaults.disk.free;
       const need = (disk + (noDb ? 0 : dbmb)) * 1048576;
       document.getElementById('qsDiskInfo').innerHTML = free ? `Wolne miejsce na serwerze: <b>${fmtBytes(free)}</b>` + (need > free ? ' — <span class="text-amber-400">limity przekraczają wolne miejsce (dozwolone, bo limity są miękkie)</span>' : '') : '';
@@ -1446,7 +1465,7 @@
         username: existing ? '' : document.getElementById('qsUser').value.trim(),
         existing_user: existing ? document.getElementById('qsExistingUser').value : '',
         app: document.getElementById('qsApp').value, db_engine: document.getElementById('qsDb').value,
-        disk_mb: DISK_STEPS[document.getElementById('qsDisk').value], db_mb: DB_STEPS[document.getElementById('qsDbSize').value],
+        disk_mb: limitMb('qsDisk'), db_mb: limitMb('qsDbSize'),
         ftp: document.getElementById('qsFtp').checked,
       };
       try {
@@ -1497,30 +1516,22 @@
         <div class="h-2 mt-1.5 rounded-full bg-zinc-500/20 overflow-hidden"><div class="${color} h-full rounded-full" style="width:${Math.max(Math.min(pct, 100), 1)}%"></div></div></div>`;
     }
     function openLimitsEditor(domain, diskMb, dbMb) {
-      const nearest = (arr, v) => arr.reduce((bi, x, i) => Math.abs(x - v) < Math.abs(arr[bi] - v) ? i : bi, 0);
       document.getElementById('modalTitle').textContent = `Limity: ${domain}`;
       document.getElementById('modalBody').innerHTML = `
         <form onsubmit="saveLimits(event, ${jsArg(domain)})" class="space-y-4">
           <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="lmOn" type="checkbox" ${diskMb || dbMb ? 'checked' : ''} /> Limity włączone</label>
-          <div><div class="flex justify-between text-xs"><span class="text-zinc-400">Pliki strony i poczta</span><span id="lmDiskVal" class="text-white font-semibold"></span></div>
-            <input id="lmDisk" type="range" min="0" max="${DISK_STEPS.length - 1}" value="${nearest(DISK_STEPS, diskMb || 5120)}" oninput="lmUpd()" class="w-full mt-2 accent-emerald-500" /></div>
-          <div><div class="flex justify-between text-xs"><span class="text-zinc-400">Baza danych</span><span id="lmDbVal" class="text-white font-semibold"></span></div>
-            <input id="lmDb" type="range" min="0" max="${DB_STEPS.length - 1}" value="${nearest(DB_STEPS, dbMb || 1024)}" oninput="lmUpd()" class="w-full mt-2 accent-emerald-500" /></div>
+          <div>${limitField('lmDisk', 'Pliki strony i poczta', DISK_STEPS, diskMb || 5120, '')}</div>
+          <div>${limitField('lmDb', 'Baza danych', DB_STEPS, dbMb || 1024, '')}</div>
           <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Zapisz limity</button>
         </form>`;
       document.getElementById('appModal').classList.remove('hidden');
-      lmUpd();
-    }
-    function lmUpd() {
-      document.getElementById('lmDiskVal').textContent = fmtMB(DISK_STEPS[document.getElementById('lmDisk').value]);
-      document.getElementById('lmDbVal').textContent = fmtMB(DB_STEPS[document.getElementById('lmDb').value]);
     }
     async function saveLimits(e, domain) {
       e.preventDefault();
       const on = document.getElementById('lmOn').checked;
       try {
         const res = await fetch(`/api/sites/${encodeURIComponent(domain)}/limits`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ disk_mb: on ? DISK_STEPS[document.getElementById('lmDisk').value] : 0, db_mb: on ? DB_STEPS[document.getElementById('lmDb').value] : 0 }) });
+          body: JSON.stringify({ disk_mb: on ? limitMb('lmDisk') : 0, db_mb: on ? limitMb('lmDb') : 0 }) });
         const d = await readJson(res);
         if (!res.ok) throw new Error(errText(d, 'Błąd'));
         closeModal(); showAlert('Zapisano limity.'); loadSiteOverview();
