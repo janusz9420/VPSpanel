@@ -104,7 +104,8 @@ def enable(username: str, home_dir: str) -> str:
         res = run_cmd(["mount", "--bind", home_dir, str(target)])
         if not res.ok:
             raise RuntimeError(cmd_error(res, "Podpinanie folderu strony do SFTP"))
-    return f"SFTP: port 22, ten sam login i hasło; po zalogowaniu folder {target.name}"
+    from app import sshaccess
+    return f"SFTP: port {sshaccess.public_port()}, ten sam login i hasło; po zalogowaniu folder {target.name}"
 
 
 def disable(username: str) -> List[str]:

@@ -517,8 +517,9 @@ def list_ftp_accounts(domain: str, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     require_domain(request, domain)
     from app import sftp
+    from app import sshaccess
     accounts = [dict(a, sftp=sftp.enabled(a["username"])) for a in _ftp_accounts(domain)]
-    return {"domain": domain, "accounts": accounts}
+    return {"domain": domain, "accounts": accounts, "sftp_port": sshaccess.public_port()}
 
 
 @router.post("/{domain}/ftp/{username}/sftp")
@@ -588,9 +589,12 @@ def _key_account(domain: str, username: str, request: Request) -> str:
 @router.get("/{domain}/ftp/{username}/keys")
 def ftp_keys(domain: str, username: str, request: Request):
     username = _key_account(domain, username, request)
-    from app import sftp, sshkeys
-    return {"username": username, "keys": sshkeys.list_keys(username), "key_only": sshkeys.key_only(username),
-            "sftp": sftp.enabled(username)}
+    from app import sftp, sshaccess, sshkeys
+    out = {"username": username, "keys": sshkeys.list_keys(username), "key_only": sshkeys.key_only(username),
+           "sftp": sftp.enabled(username), "port": sshaccess.public_port()}
+    if request.state.user.get("role") == "admin":  # the admin also gets the local-network command
+        out.update(local_ips=sshaccess.local_ips(), local_port=sshaccess.sshd_port())
+    return out
 
 
 @router.post("/{domain}/ftp/{username}/keys")

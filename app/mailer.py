@@ -48,7 +48,7 @@ Użytkownik: {{baza_uzytkownik}}
 Hasło: {{baza_haslo}}
 
 PLIKI STRONY (SFTP)
-Serwer: {{ftp_serwer}}, port 22, protokół SFTP (np. w FileZilli)
+Serwer: {{ftp_serwer}}, port {{ftp_port}}, protokół SFTP (np. w FileZilli)
 Login: {{ftp_login}}
 Hasło: {{ftp_haslo}}
 
@@ -64,7 +64,7 @@ Pozdrawiamy""",
             "adres_panelu": "Adres panelu", "login_panelu": "Login do panelu", "haslo_panelu": "Hasło do panelu",
             "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_nazwa": "Nazwa bazy",
             "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy",
-            "ftp_serwer": "Serwer SFTP", "ftp_login": "Login SFTP", "ftp_haslo": "Hasło SFTP",
+            "ftp_serwer": "Serwer SFTP", "ftp_port": "Port SFTP", "ftp_login": "Login SFTP", "ftp_haslo": "Hasło SFTP",
             "limit_dysku": "Limit miejsca na pliki", "limit_bazy": "Limit bazy danych",
         },
         "sample": {
@@ -72,7 +72,7 @@ Pozdrawiamy""",
             "aplikacja_admin_adres": "https://mojsklep.pl/admin_3f9a1c", "aplikacja_admin_login": "admin", "aplikacja_admin_haslo": "Tq7Bn2Kd9Wm4Lx8Z",
             "adres_panelu": "https://203.0.113.10:8080", "login_panelu": "mojsklep", "haslo_panelu": "Xk3pL9qWm2Rt7vB4",
             "baza_silnik": "MySQL / MariaDB", "baza_serwer": "localhost", "baza_nazwa": "mojsklep_woo",
-            "baza_uzytkownik": "mojsklep_woo", "baza_haslo": "a8Fh2kLq9Zx4Wp7N", "ftp_serwer": "203.0.113.10",
+            "baza_uzytkownik": "mojsklep_woo", "baza_haslo": "a8Fh2kLq9Zx4Wp7N", "ftp_serwer": "203.0.113.10", "ftp_port": "22",
             "ftp_login": "mojsklep_ftp", "ftp_haslo": "Qm5Tz8Lp2Vc6Hx9R", "limit_dysku": "5 GB", "limit_bazy": "1 GB",
         },
     },
@@ -163,7 +163,12 @@ def render(text: str, values: Dict[str, str]) -> str:
 
 def render_template(key: str, values: Dict[str, str]) -> tuple:
     t = get_template(key)
-    return render(t["subject"], values), render(t["body"], values)
+    from app import sshaccess
+    values = {"ftp_port": str(sshaccess.public_port()), **values}
+    body = t["body"]
+    if "ftp_port" not in body:  # a template saved before {{ftp_port}} existed
+        body = body.replace("port 22,", "port {{ftp_port}},")
+    return render(t["subject"], values), render(body, values)
 
 
 # ---------- graphic (HTML) version of a message ----------

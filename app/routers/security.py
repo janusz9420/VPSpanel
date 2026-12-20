@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
-from app import secscan, sshkeys
+from app import secscan, sshaccess, sshkeys
 from app.users import require_admin
 
 router = APIRouter(prefix="/api/security", tags=["security"])
@@ -49,7 +49,8 @@ class KeyOnly(BaseModel):
 @router.get("/ssh-keys")
 def root_keys(request: Request):
     require_admin(request)
-    return {"user": "root", "keys": sshkeys.list_keys(sshkeys.ROOT), "key_only": sshkeys.key_only(sshkeys.ROOT)}
+    return {"user": "root", "keys": sshkeys.list_keys(sshkeys.ROOT), "key_only": sshkeys.key_only(sshkeys.ROOT),
+            "port": sshaccess.public_port(), "local_ips": sshaccess.local_ips(), "local_port": sshaccess.sshd_port()}
 
 
 @router.post("/ssh-keys")
@@ -94,3 +95,25 @@ def root_key_only(payload: KeyOnly, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ---------- how SSH/SFTP is reached from outside (admin only)
+
+class SshAccess(BaseModel):
+    public_port: int
+
+
+@router.get("/ssh-access")
+def ssh_access(request: Request):
+    require_admin(request)
+    return sshaccess.info()
+
+
+@router.post("/ssh-access")
+def ssh_access_set(payload: SshAccess, request: Request):
+    require_admin(request)
+    try:
+        sshaccess.set_public_port(payload.public_port)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return sshaccess.info()
