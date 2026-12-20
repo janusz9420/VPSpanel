@@ -1737,11 +1737,18 @@
     }
 
     async function deleteDomain(domain) {
+      if (!confirm(`Usunąć stronę ${domain} razem ze wszystkim?\n\nZostaną skasowane: pliki strony, aplikacja i jej baza danych, konta SFTP, certyfikat SSL, skrzynki pocztowe @${domain} i strefa DNS na serwerze. Kopie zapasowe zostają. Tego nie da się cofnąć.`)) return;
+      const typed = prompt(`Aby potwierdzić, wpisz nazwę domeny: ${domain}`);
+      if (typed === null) return;
+      if (typed.trim().toLowerCase() !== domain.toLowerCase()) return showAlert('Nazwa się nie zgadza — nic nie usunięto.', true);
       try {
+        showAlert(`Usuwanie ${domain}…`);
         const res = await fetch(`/api/domains/${encodeURIComponent(domain)}`, { method: 'DELETE' });
         const data = await readJson(res);
         if (!res.ok) throw new Error(errText(data, 'Błąd usuwania'));
-        showAlert(`Usunięto domenę ${domain}`);
+        const fails = (data.notes || []).filter(n => /Nie udało/.test(n));
+        if (fails.length) showAlert(`Usunięto domenę ${domain}, ale: ${fails.join('; ')}`, true);
+        else showAlert(`Usunięto domenę ${domain} i wszystko, co z nią związane.`);
         loadDomains();
       } catch (err) { showAlert(err.message, true); }
     }

@@ -92,7 +92,9 @@ def check_dns(base: Optional[str] = None) -> dict:
         ips = sorted({a[4][0] for a in socket.getaddrinfo(probe, None)})
     except OSError:
         return {"ok": False, "probe": probe, "resolved": [],
-                "message": f"Rekord *.{base} nie istnieje (albo DNS jeszcze się nie rozpropagował)."}
+                "message": f"Brakuje rekordu *.{base} w DNS. U dostawcy domeny dodaj rekord typu A: "
+                           f"subdomena „*”{'' if base.count('.') == 1 else ' (dla ' + base.split('.', 1)[0] + ': „*.' + base.split('.', 1)[0] + '”)'}, "
+                           f"wartość — publiczny adres IP serwera. Zapis domeny działa; po kilku–kilkunastu minutach kliknij „Sprawdź DNS”."}
     local = _local_ips()
     match = [ip for ip in ips if ip in local]
     if match:

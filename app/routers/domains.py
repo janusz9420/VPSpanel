@@ -1,5 +1,7 @@
 import re
+import shutil
 from pathlib import Path
+from typing import List
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
@@ -76,27 +78,120 @@ def list_domains(request: Request):
     return {"domains": sorted(allowed_domains(request, domains))}
 
 
+HOME_DIR = Path("/home")
+PASSWD_FILE = Path("/etc/passwd")
+LETSENCRYPT_LIVE = Path("/etc/letsencrypt/live")
+MAIL_VHOSTS = Path("/var/mail/vhosts")
+
+
+def _site_user_of(domain: str) -> str:
+    return domain.replace(".", "_").replace("-", "_")[:24]
+
+
+def _user_exists(name: str) -> bool:
+    passwd = PASSWD_FILE
+    return passwd.exists() and any(line.split(":", 1)[0] == name
+                                   for line in passwd.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+def _safe_site_dir(path: Path, domain: str) -> bool:
+    """Only a folder that belongs to this site: named after the domain, deep enough, not a system folder."""
+    from app.siteapps import SYSTEM_DIRS
+    return (path.is_absolute() and len(path.parts) >= 4 and str(path) not in SYSTEM_DIRS
+            and domain in path.name and ".." not in path.parts)
+
+
+def purge_domain(domain: str) -> List[str]:
+    """Remove everything the panel made for a site. Returns what was done, for the admin."""
+    from app import quotas, sftp, siteapps
+    notes: List[str] = []
+    site = siteapps.load_sites().get(domain) or {}
+    root = siteapps.site_root(NGINX_AVAILABLE, domain) or (Path(site["root"]) if site.get("root") else None)
+    site_user = _site_user_of(domain)
+    other_roots = [r for d in site_names() if d != domain for r in [siteapps.site_root(NGINX_AVAILABLE, d)] if r]
+
+    # the app: container with its volumes, cron job, data folder, database
+    if site.get("compose_file") and Path(site["compose_file"]).exists():
+        r = run_cmd(["docker", "compose", "-f", site["compose_file"], "down", "--volumes"], timeout=300)
+        notes.append("Zatrzymano i usunięto kontener aplikacji" if r.ok else "Nie udało się usunąć kontenera: " + cmd_error(r)[:200])
+    if site.get("cron_file"):
+        Path(site["cron_file"]).unlink(missing_ok=True)
+    data = Path(site["data_dir"]) if site.get("data_dir") else None
+    if data and _safe_site_dir(data, domain) and data.exists():
+        shutil.rmtree(data, ignore_errors=True)
+        notes.append(f"Usunięto folder danych {data}")
+    if site.get("db"):
+        notes.append(siteapps._drop_db(site["db"]))
+
+    # SFTP/FTP accounts of this site
+    for acc in _ftp_accounts(domain):
+        try:
+            sftp.disable(acc["username"])
+        except Exception:  # noqa: BLE001
+            pass
+        quotas.set_ftp_block(acc["username"], False)
+        run_cmd(["pkill", "-u", acc["username"]])
+        r = run_cmd(["userdel", acc["username"]])
+        notes.append(f"Usunięto konto SFTP {acc['username']}" if r.ok else f"Nie udało się usunąć konta {acc['username']}: {cmd_error(r)[:150]}")
+
+    # nginx, certificate
+    (NGINX_ENABLED / domain).unlink(missing_ok=True)
+    (NGINX_AVAILABLE / domain).unlink(missing_ok=True)
+    run_cmd(["systemctl", "reload", "nginx"])
+    if (LETSENCRYPT_LIVE / domain).exists():
+        r = run_cmd(["certbot", "delete", "--cert-name", domain, "--non-interactive"], timeout=120)
+        notes.append("Usunięto certyfikat SSL" if r.ok else "Nie udało się usunąć certyfikatu: " + cmd_error(r)[:150])
+
+    # files: the site's own system user with its whole home, or else just the site folder
+    home = HOME_DIR / site_user
+    shared = any(str(r).startswith(str(home) + "/") for r in other_roots)
+    if _user_exists(site_user) and home.is_dir() and not shared:
+        run_cmd(["pkill", "-u", site_user])
+        r = run_cmd(["userdel", "-r", site_user], timeout=300)
+        if home.exists():
+            shutil.rmtree(home, ignore_errors=True)
+        notes.append(f"Usunięto pliki strony i użytkownika systemowego {site_user}"
+                     if not home.exists() else f"Nie udało się usunąć {home}: {cmd_error(r)[:150]}")
+    if root and root.exists() and _safe_site_dir(root, domain) and not any(r == root for r in other_roots):
+        shutil.rmtree(root, ignore_errors=True)
+        notes.append(f"Usunięto folder strony {root}")
+
+    # mailboxes and DNS zone kept by the panel
+    from app.routers.email import VIRTUAL_MAILBOX_FILE
+    if VIRTUAL_MAILBOX_FILE.exists():
+        lines = VIRTUAL_MAILBOX_FILE.read_text(encoding="utf-8").splitlines()
+        keep = [ln for ln in lines if not (ln.strip() and ln.split()[0].lower().endswith("@" + domain))]
+        if len(keep) != len(lines):
+            VIRTUAL_MAILBOX_FILE.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8")
+            run_cmd(["postmap", str(VIRTUAL_MAILBOX_FILE)])
+            run_cmd(["systemctl", "reload", "postfix"])
+            notes.append(f"Usunięto skrzynki pocztowe @{domain} ({len(lines) - len(keep)})")
+    maildir = MAIL_VHOSTS / domain
+    if maildir.is_dir():
+        shutil.rmtree(maildir, ignore_errors=True)
+    from app.routers.dns import BIND_ZONES_DIR
+    zone = BIND_ZONES_DIR / f"db.{domain}"
+    if zone.exists():
+        zone.unlink()
+        run_cmd(["systemctl", "reload", "bind9"])
+        notes.append("Usunięto strefę DNS z serwera")
+
+    remove_domain_everywhere(domain)
+    siteapps.remove_site(domain)
+    return [n for n in notes if n]
+
+
 @router.delete("/{domain}")
 def delete_domain(domain: str, request: Request):
+    """Delete the site completely: files, app, database, SFTP accounts, certificate, mailboxes.
+    Backups stay."""
     require_admin(request)
     try:
         domain = validate_domain(domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    (NGINX_ENABLED / domain).unlink(missing_ok=True)
-    (NGINX_AVAILABLE / domain).unlink(missing_ok=True)
-    run_cmd(["systemctl", "reload", "nginx"])
-    remove_domain_everywhere(domain)
-    from app import quotas, siteapps
-    site = siteapps.load_sites().get(domain) or {}
-    quotas.set_ftp_block(site.get("ftp_user", ""), False)
-    if site.get("cron_file"):
-        Path(site["cron_file"]).unlink(missing_ok=True)
-    if site.get("compose_file") and Path(site["compose_file"]).exists():
-        # stop the app's container; its data folder stays (like other data folders) until removed by hand
-        run_cmd(["docker", "compose", "-f", site["compose_file"], "down"], timeout=300)
-    siteapps.remove_site(domain)
-    return {"status": "deleted", "domain": domain}
+    notes = purge_domain(domain)
+    return {"status": "deleted", "domain": domain, "notes": notes}
 
 
 @router.post("")
@@ -315,7 +410,7 @@ def create_ftp_user(domain: str, username: str, password: str, home_dir: str = "
 
 def _ftp_accounts(domain: str) -> list:
     accounts = []
-    passwd = Path("/etc/passwd")
+    passwd = PASSWD_FILE
     if passwd.exists():
         for line in passwd.read_text(encoding="utf-8", errors="replace").splitlines():
             parts = line.split(":")
