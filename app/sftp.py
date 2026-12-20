@@ -14,23 +14,28 @@ from typing import List
 from app.system import cmd_error, run_cmd
 
 GROUP = "vps-sftp"
+RO_GROUP = "vps-sftp-ro"  # accounts over their disk limit: SFTP read-only until space is freed
 SFTP_ROOT = Path("/srv/sftp")
 SSHD_CONFIG = Path("/etc/ssh/sshd_config")
 FSTAB = Path("/etc/fstab")
 PROC_MOUNTS = Path("/proc/mounts")
 BEGIN = "# --- vps-panel sftp: begin (managed by the panel) ---"
 END = "# --- vps-panel sftp: end ---"
-BLOCK = f"""{BEGIN}
-Match Group {GROUP}
-    ChrootDirectory {SFTP_ROOT}/%u
-    ForceCommand internal-sftp
+_COMMON = f"""    ChrootDirectory {SFTP_ROOT.as_posix()}/%u
     PasswordAuthentication yes
     AuthenticationMethods any
     AllowTcpForwarding no
     AllowAgentForwarding no
     X11Forwarding no
     PermitTunnel no
-{END}
+"""
+# sshd uses the first value it finds for each setting, so the read-only block goes first
+BLOCK = f"""{BEGIN}
+Match Group {RO_GROUP}
+    ForceCommand internal-sftp -R
+{_COMMON}Match Group {GROUP}
+    ForceCommand internal-sftp
+{_COMMON}{END}
 """
 SAFE_PATH = re.compile(r"^/[A-Za-z0-9._/-]+$")
 
@@ -43,12 +48,17 @@ def _reload_ssh() -> None:
 def ensure_sshd() -> None:
     """Create the group and add the Match block to sshd_config once; check the config with sshd -t."""
     run_cmd(["groupadd", "-f", GROUP])
+    run_cmd(["groupadd", "-f", RO_GROUP])
     text = SSHD_CONFIG.read_text(encoding="utf-8") if SSHD_CONFIG.exists() else ""
-    if BEGIN in text:
-        return
-    # a Match block lasts to the end of the file, so it has to go last
-    new = text if text.endswith("\n") or not text else text + "\n"
-    SSHD_CONFIG.write_text(new + "\n" + BLOCK, encoding="utf-8")
+    if BEGIN in text and END in text:
+        start, end = text.index(BEGIN), text.index(END) + len(END)
+        if text[start:end] + "\n" == BLOCK:
+            return
+        new = text[:start] + BLOCK + text[end:].lstrip("\n")  # an older version of the block: replace it
+    else:
+        # a Match block lasts to the end of the file, so it has to go last
+        new = (text if text.endswith("\n") or not text else text + "\n") + "\n" + BLOCK
+    SSHD_CONFIG.write_text(new, encoding="utf-8")
     test = run_cmd(["sshd", "-t"])
     if not test.ok:
         SSHD_CONFIG.write_text(text, encoding="utf-8")  # never leave SSH with a broken config
@@ -117,3 +127,15 @@ def disable(username: str) -> List[str]:
 
 def enabled(username: str) -> bool:
     return (SFTP_ROOT / username).is_dir()
+
+
+def set_readonly(username: str, readonly: bool) -> None:
+    """Block (or allow again) uploads over SFTP, e.g. when the site is over its disk limit.
+    Takes effect on the next login."""
+    if not enabled(username):
+        return
+    ensure_sshd()
+    if readonly:
+        run_cmd(["usermod", "-aG", RO_GROUP, username])
+    else:
+        run_cmd(["gpasswd", "-d", username, RO_GROUP])

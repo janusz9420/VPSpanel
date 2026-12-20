@@ -135,16 +135,20 @@ def run(cfg: dict) -> None:
                           baza_nazwa=db["name"], baza_uzytkownik=db["user"], baza_haslo=db["password"])
 
         if cfg["ftp"]:
-            _step(domain, "Konto FTP")
-            if not appstore.is_installed("vsftpd"):
-                appstore.install("vsftpd")
+            # SFTP (port 22) is the default way in; plain FTP works too if vsftpd is installed
+            _step(domain, "Konto SFTP")
             slug = domain.replace(".", "_").replace("-", "_")[:16]
             ftp_user = f"{username}_ftp"[:32] if cfg["new_user"] else f"{username}_{slug}"[:32]
             ftp_pass = siteapps.gen_password(16)
             domains.create_ftp_user(domain, ftp_user, ftp_pass, str(root))
             siteapps.update_site(domain, {"ftp_user": ftp_user})
             values.update(ftp_serwer=cfg["server_host"], ftp_login=ftp_user, ftp_haslo=ftp_pass)
-            _step(domain, "Konto FTP", "done", ftp_user)
+            from app import sftp
+            if sftp.enabled(ftp_user):
+                _step(domain, "Konto SFTP", "done", ftp_user)
+            else:  # the account and FTP work; SFTP can be switched on later from the site page
+                _step(domain, "Konto SFTP", "error",
+                      f"{ftp_user}: konto utworzone, ale SFTP się nie włączyło — na stronie domeny kliknij „Włącz SFTP”, żeby zobaczyć powód")
 
         siteapps.forget_usage(domain)
         with _lock:

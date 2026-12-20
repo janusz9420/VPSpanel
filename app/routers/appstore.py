@@ -94,7 +94,7 @@ COMPONENTS: Dict[str, dict] = {
     "python": {"name": "Python 3 + pip + venv", "group": "dev", "desc": "Aplikacje w Pythonie (Django, Flask)", "pkg": "python3-venv", "extra": ["python3-pip"]},
     "git": {"name": "Git", "group": "dev", "desc": "Pobieranie i wdrażanie kodu z repozytoriów", "pkg": "git"},
     # server & security
-    "vsftpd": {"name": "Serwer FTP (vsftpd)", "group": "server", "desc": "Potrzebny, żeby konta FTP z panelu działały", "pkg": "vsftpd", "extra": ["acl"], "service": "vsftpd", "special": "vsftpd"},
+    "vsftpd": {"name": "Serwer FTP (vsftpd)", "group": "server", "desc": "Opcjonalny: zwykłe FTP (port 21) dla starszych programów. Konta z panelu działają bez niego przez SFTP (port 22)", "pkg": "vsftpd", "extra": ["acl"], "service": "vsftpd", "special": "vsftpd"},
     "docker": {"name": "Docker + Compose", "group": "server", "desc": "Kontenery — potrzebne do automatyzacji n8n, Supabase i własnych stosów", "detect_cmd": ["docker", "compose", "version"], "service": "docker", "script": DOCKER_SCRIPT},
     "fail2ban": {"name": "Fail2ban", "group": "server", "desc": "Automatycznie banuje IP atakujące SSH", "pkg": "fail2ban", "service": "fail2ban", "special": "fail2ban"},
     "certbot": {"name": "Certbot (Let's Encrypt)", "group": "server", "desc": "Darmowe certyfikaty SSL dla stron", "pkg": "certbot", "extra": ["python3-certbot-nginx"]},

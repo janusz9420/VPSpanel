@@ -50,6 +50,11 @@ def set_ftp_block(ftp_user: str, blocked: bool) -> None:
         f.write_text("write_enable=NO\n", encoding="utf-8")
     else:
         f.unlink(missing_ok=True)
+    from app import sftp
+    try:
+        sftp.set_readonly(ftp_user, blocked)
+    except Exception:  # noqa: BLE001 — the FTP block above still applies
+        pass
 
 
 def _level(used: int, limit_mb: int) -> tuple:
@@ -104,7 +109,7 @@ def check_site(domain: str, site: dict, notify: bool = True) -> Optional[dict]:
                 set_ftp_block(site.get("ftp_user", ""), blocked)
             result["ftp_blocked"] = blocked
         if notify and level != "ok" and level != prev:
-            effect = ("Wgrywanie plików przez FTP zostało zablokowane do czasu zwolnienia miejsca."
+            effect = ("Wgrywanie plików przez SFTP/FTP zostało zablokowane do czasu zwolnienia miejsca."
                       if key == "disk" else "Baza działa dalej, ale prosimy o pilne zmniejszenie jej rozmiaru lub zwiększenie limitu.")
             result[f"{key}_notified"] = _notify(domain, site, key, label, level, used, limit_mb, pct, effect)
         else:

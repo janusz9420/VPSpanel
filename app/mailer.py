@@ -44,8 +44,8 @@ Nazwa bazy: {{baza_nazwa}}
 Użytkownik: {{baza_uzytkownik}}
 Hasło: {{baza_haslo}}
 
-FTP
-Serwer: {{ftp_serwer}} (port 21)
+PLIKI STRONY (SFTP)
+Serwer: {{ftp_serwer}}, port 22, protokół SFTP (np. w FileZilli)
 Login: {{ftp_login}}
 Hasło: {{ftp_haslo}}
 
@@ -61,7 +61,7 @@ Pozdrawiamy""",
             "adres_panelu": "Adres panelu", "login_panelu": "Login do panelu", "haslo_panelu": "Hasło do panelu",
             "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_nazwa": "Nazwa bazy",
             "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy",
-            "ftp_serwer": "Serwer FTP", "ftp_login": "Login FTP", "ftp_haslo": "Hasło FTP",
+            "ftp_serwer": "Serwer SFTP", "ftp_login": "Login SFTP", "ftp_haslo": "Hasło SFTP",
             "limit_dysku": "Limit miejsca na pliki", "limit_bazy": "Limit bazy danych",
         },
         "sample": {
@@ -100,7 +100,7 @@ Usuń niepotrzebne dane lub skontaktuj się z administratorem w sprawie zwiększ
 Pozdrawiamy""",
         "placeholders": {"domena": "Nazwa domeny", "rodzaj": "pliki strony / baza danych", "zajete": "Zajęte miejsce", "limit": "Limit", "procent": "Procent wykorzystania", "skutek": "Co zostało zablokowane"},
         "sample": {"domena": "mojsklep.pl", "rodzaj": "pliki strony", "zajete": "5.3 GB", "limit": "5 GB", "procent": "106",
-                   "skutek": "Wgrywanie plików przez FTP zostało zablokowane do czasu zwolnienia miejsca."},
+                   "skutek": "Wgrywanie plików przez SFTP/FTP zostało zablokowane do czasu zwolnienia miejsca."},
     },
 }
 

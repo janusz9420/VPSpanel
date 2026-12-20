@@ -221,7 +221,7 @@ async def upload(path: str = Form(...), file: UploadFile = File(...), overwrite:
             while chunk := await file.read(1024 * 1024):
                 written += len(chunk)
                 if written > MAX_UPLOAD_BYTES:
-                    raise HTTPException(status_code=413, detail="Plik większy niż 512 MB — wgraj go przez FTP")
+                    raise HTTPException(status_code=413, detail="Plik większy niż 512 MB — wgraj go przez SFTP")
                 out.write(chunk)
         os.replace(tmp, target)
     finally:

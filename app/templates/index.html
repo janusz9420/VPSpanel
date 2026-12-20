@@ -205,7 +205,7 @@
           <button onclick="switchDomainTab('db', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Bazy danych</button>
           <button onclick="switchDomainTab('dns', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Strefa DNS</button>
           <button onclick="switchDomainTab('email', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Poczta e-mail</button>
-          <button onclick="switchDomainTab('ftp', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Konta FTP</button>
+          <button onclick="switchDomainTab('ftp', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Konta SFTP</button>
         </div>
 
         <!-- Overview -->
@@ -270,11 +270,11 @@
         <!-- FTP -->
         <div id="dtab-ftp" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
-            <span class="text-sm font-medium text-white">Konta FTP</span>
-            <button onclick="openModal('ftp')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz konto FTP</button>
+            <span class="text-sm font-medium text-white">Konta SFTP</span>
+            <button onclick="openModal('ftp')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz konto SFTP</button>
           </div>
-          <div id="domainFtpList" class="p-6 text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>
-          <p id="ftpHelp" class="hidden px-6 pb-5 -mt-2 text-xs text-zinc-500">Logowanie: FTP na porcie 21 albo SFTP na porcie 22 (zalecane, jedno połączenie szyfrowane) — ten sam login i hasło.</p>
+          <div id="domainFtpList" class="p-6 text-sm text-zinc-400">Brak kont SFTP. Kliknij „+ Utwórz konto SFTP”.</div>
+          <p id="ftpHelp" class="hidden px-6 pb-5 -mt-2 text-xs text-zinc-500">Łączysz się przez SFTP: port 22, protokół SFTP (np. w FileZilli), login i hasło konta. Zwykłe FTP (port 21) działa tylko wtedy, gdy w Instalatorze jest zainstalowany serwer FTP.</p>
         </div>
       </div>
 
@@ -985,11 +985,11 @@
               </form>`
         },
         ftp: {
-          t: `Nowe konto FTP (${activeDomain})`,
+          t: `Nowe konto SFTP (${activeDomain})`,
           h: `<form onsubmit="createFTP(event)" class="space-y-3">
-                <input id="ftpUser" type="text" placeholder="Użytkownik FTP" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <input id="ftpPass" type="password" placeholder="Hasło FTP" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz konto FTP</button>
+                <input id="ftpUser" type="text" placeholder="Login" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <input id="ftpPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz konto SFTP</button>
               </form>`
         },
         password: {
@@ -1099,7 +1099,7 @@
             <button onclick="openLimitsEditor(${jsArg(domain)}, ${lim.disk_mb || 0}, ${lim.db_mb || 0})" class="admin-only px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Zmień limity</button></div>
             ${limitBar('Pliki strony i poczta', u.files + u.mail, lim.disk_mb, q.disk_state)}
             ${limitBar('Baza danych', u.databases, lim.db_mb, q.db_state)}
-            ${q.ftp_blocked ? '<div class="text-xs text-red-400">⛔ Limit przekroczony — wgrywanie przez FTP jest zablokowane, dopóki nie zwolnisz miejsca.</div>' : ''}
+            ${q.ftp_blocked ? '<div class="text-xs text-red-400">⛔ Limit przekroczony — wgrywanie przez SFTP/FTP jest zablokowane, dopóki nie zwolnisz miejsca.</div>' : ''}
             ${q.checked_at ? `<div class="text-[11px] text-zinc-500">Ostatnie sprawdzenie limitów: ${escapeHtml(q.checked_at)}</div>` : ''}
           </div>`;
         document.getElementById('siteUsage').innerHTML = `
@@ -1322,8 +1322,8 @@
             <p id="qsDiskInfo" class="text-[11px] text-zinc-500"></p>
           </div>
 
-          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="qsFtp" type="checkbox" checked /> Utwórz konto FTP</label>
-          <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, FTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez FTP.</p>
+          <label class="flex items-center gap-2 text-sm text-zinc-300"><input id="qsFtp" type="checkbox" checked /> Utwórz konto SFTP (wgrywanie plików)</label>
+          <p class="text-xs text-zinc-500 rounded-lg bg-zinc-500/10 px-3 py-2">🔒 Hasła (panel, baza, SFTP) zostaną wygenerowane i wysłane <b>tylko na e-mail klienta</b> według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez FTP.</p>
           <div id="qsErr" class="hidden text-sm text-red-400 whitespace-pre-wrap"></div>
           <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Utwórz stronę i wyślij dane klientowi</button>
         </form>`;
@@ -1619,7 +1619,7 @@
           tile('Użytkownicy panelu', s.users, `${s.admins} admin. · ${s.clients} klient.`, 'users'),
           tile('Bazy danych', s.databases, `MySQL/MariaDB ${s.databases_mysql} · PostgreSQL ${s.databases_pg}`, 'databases'),
           tile('Skrzynki e-mail', s.mailboxes, 'w Postfix', ''),
-          tile('Konta FTP', s.ftp_accounts, 'konta systemowe bez powłoki', ''),
+          tile('Konta SFTP', s.ftp_accounts, 'konta systemowe bez powłoki', ''),
           tile('Aplikacje na stronach', s.sites_with_app, 'WordPress, sklepy, Moodle…', 'appstore'),
           tile('Kopie zapasowe', s.backup_jobs, `${s.backup_jobs_active} harmonogramów włączonych`, 'backups'),
         ];
@@ -1873,7 +1873,7 @@
         const list = data.accounts || [];
         const help = document.getElementById('ftpHelp');
         if (help) help.classList.toggle('hidden', !list.length);
-        if (!list.length) { el.innerHTML = '<div class="text-sm text-zinc-400">Brak kont FTP. Kliknij „+ Utwórz konto FTP”.</div>'; return; }
+        if (!list.length) { el.innerHTML = '<div class="text-sm text-zinc-400">Brak kont SFTP. Kliknij „+ Utwórz konto SFTP”.</div>'; return; }
         el.innerHTML = '<div class="divide-y divide-zinc-800">' + list.map(a => `
           <div class="py-2.5 flex justify-between items-center">
             <div><div class="text-sm text-white font-medium">${escapeHtml(a.username)}
@@ -1898,7 +1898,7 @@
       try {
         const res = await fetch(`/api/domains/${encodeURIComponent(activeDomain)}/ftp/${encodeURIComponent(uname)}`, { method: 'DELETE' });
         if (!res.ok) throw new Error('Błąd usuwania');
-        showAlert(`Usunięto konto FTP ${uname}`);
+        showAlert(`Usunięto konto ${uname}`);
         loadDomainFtp();
       } catch (err) { showAlert(err.message, true); }
     }
@@ -1912,7 +1912,8 @@
           password: document.getElementById('ftpPass').value,
         });
         closeModal();
-        showAlert(`Utworzono konto FTP ${data.username}`);
+        if (data.sftp === false) showAlert(`Utworzono konto ${data.username}, ale SFTP się nie włączyło — kliknij „Włącz SFTP”, żeby zobaczyć powód`, true);
+        else showAlert(`Utworzono konto SFTP ${data.username}`);
         loadDomainFtp();
       } catch (err) { showAlert(err.message, true); }
     }
@@ -2028,7 +2029,7 @@
     }
 
     async function removeSiteApp(domain, name) {
-      if (!confirm(`Usunąć ${name} ze strony ${domain}?\n\nZostaną skasowane pliki strony, baza danych aplikacji i jej folder danych. Tego nie da się cofnąć.\nDomena, certyfikat SSL i konto FTP zostają.`)) return;
+      if (!confirm(`Usunąć ${name} ze strony ${domain}?\n\nZostaną skasowane pliki strony, baza danych aplikacji i jej folder danych. Tego nie da się cofnąć.\nDomena, certyfikat SSL i konto SFTP zostają.`)) return;
       if (prompt(`Wpisz nazwę domeny (${domain}), żeby potwierdzić:`) !== domain) { showAlert('Anulowano — nazwa domeny się nie zgadza', true); return; }
       try {
         const d = await api(`/api/sites/${encodeURIComponent(domain)}/remove-app`, {});
