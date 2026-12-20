@@ -126,6 +126,8 @@ Logowanie kluczem zamiast hasła — dla administratora (konto root: Ustawienia 
 
 **Hasła baz poza listą procesów:** przy zakładaniu baz MySQL/MariaDB, PostgreSQL, Supabase i Redis polecenie z hasłem idzie na standardowe wejście, nie w linii poleceń. Konto Redis klienta widzi tylko klucze `login:*` i nie ma poleceń administracyjnych ani niebezpiecznych (`CONFIG`, `FLUSHALL`…).
 
+**Limit łącza** (Firewall → Limit łącza): limit wysyłania i pobierania w Mbit/s dla całego serwera, żeby nie zapychał domowego internetu. Działa przez `tc` (HTB + fq_codel) na interfejsie trasy domyślnej; pobieranie jest kształtowane na urządzeniu `ifb-vpspanel`. Ruch do i z sieci lokalnej (10/8, 172.16/12, 192.168/16, fe80::/10, fc00::/7) nie jest ograniczany. Usługa `vps-panel-bandwidth.service` przywraca limit po restarcie. Karta pokazuje też bieżącą prędkość (licząc razem z ruchem lokalnym).
+
 ## Firewall
 **Skaner bezpieczeństwa** (na górze zakładki): „Skanuj teraz” w kilkanaście sekund sprawdza najczęstsze luki — oczekujące poprawki bezpieczeństwa i automatyczne aktualizacje, wymagany restart, logowanie do SSH (root, hasła), zaporę, bazy danych i usługi wewnętrzne wystawione do internetu (także porty Dockera, które omijają UFW), Fail2ban, konta z prawami roota i bez hasła, certyfikaty SSL, pliki `.env`/`.git`/zrzuty baz w folderach stron, pliki z uprawnieniami 777 i ustawienia nginx/PHP zdradzające wersje lub błędy. Wyniki są podzielone na „Krytyczne”, „Do poprawy” i „W porządku”, każdy z opisem, jak naprawić. Skaner niczego nie zmienia. „Pełny audyt (Lynis)” instaluje przy pierwszym użyciu Lynis i uruchamia ponad 200 testów w tle (kilka minut); pokazuje wskaźnik utwardzenia 0–100, ostrzeżenia i sugestie (po angielsku).
 

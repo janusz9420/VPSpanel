@@ -333,3 +333,29 @@ def set_logging(payload: Logging, request: Request):
     if not res.ok:
         raise HTTPException(status_code=500, detail=cmd_error(res, "ufw"))
     return {"status": "ok", "logging": payload.on}
+
+
+# ---------- internet bandwidth limit (admin only)
+
+class BandwidthLimit(BaseModel):
+    up_mbit: int = 0
+    down_mbit: int = 0
+
+
+@router.get("/bandwidth")
+def bandwidth_status(request: Request):
+    require_admin(request)
+    from app import bandwidth
+    return bandwidth.status()
+
+
+@router.post("/bandwidth")
+def bandwidth_set(payload: BandwidthLimit, request: Request):
+    require_admin(request)
+    from app import bandwidth
+    try:
+        return bandwidth.apply(payload.up_mbit, payload.down_mbit)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))

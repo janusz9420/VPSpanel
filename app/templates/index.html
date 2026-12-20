@@ -530,6 +530,26 @@
           <div id="lynisBody" class="hidden px-5 pb-5"></div>
         </div>
 
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl p-5">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div class="max-w-2xl">
+              <h3 class="text-sm font-semibold text-white">Limit łącza</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Ogranicza, ile łącza internetowego może zająć serwer, żeby nie zapychał internetu w domu. Ruch w sieci lokalnej (np. Twój komputer → serwer) nie jest ograniczany. Limit działa też po restarcie serwera.</p>
+            </div>
+            <div id="bwNow" class="text-xs text-zinc-400 font-mono"></div>
+          </div>
+          <form onsubmit="saveBandwidth(event)" class="mt-4 flex flex-wrap items-end gap-3">
+            <label class="text-xs text-zinc-400">Wysyłanie (upload), Mbit/s
+              <input id="bwUp" type="number" min="0" max="10000" placeholder="0 = bez limitu" class="mt-1 block w-40 px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"></label>
+            <label class="text-xs text-zinc-400">Pobieranie (download), Mbit/s
+              <input id="bwDown" type="number" min="0" max="10000" placeholder="0 = bez limitu" class="mt-1 block w-40 px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white"></label>
+            <button class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Zapisz limit</button>
+            <button type="button" onclick="clearBandwidth()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Bez limitu</button>
+          </form>
+          <div id="bwState" class="mt-2 text-xs text-zinc-500"></div>
+          <div class="mt-1 text-[11px] text-zinc-500">Podpowiedź: ustaw ok. 70–80% prędkości swojego łącza (sprawdź ją np. na speedtest.net) — wtedy w domu internet dalej działa płynnie.</div>
+        </div>
+
         <div id="fwStatus" class="bg-[#111113] border border-zinc-800 rounded-xl p-5 flex flex-wrap items-center gap-4">
           <span class="text-sm text-zinc-500">Ładowanie…</span>
         </div>
@@ -1138,7 +1158,7 @@
       if (view === 'logs') { const t = currentLogTab; switchLogTab(t, document.querySelector(`.ltab-btn[onclick*="'${t}'"]`)); }
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
-      if (view === 'firewall') loadFirewall();
+      if (view === 'firewall') { loadFirewall(); loadBandwidth(); }
       if (view === 'settings') { loadRootKeysSummary(); loadOsInfo(); loadUpdates(); loadMailSettings(); loadBaseDomain(); loadAutoUpdate(); loadAdminEmails(); }
       if (view === 'backups') loadBackups();
       if (view === 'appstore') loadAppStore();
@@ -2768,6 +2788,40 @@
       catch (err) { showAlert(err.message, true); }
     }
 
+    let bwPrev = null, bwTimer = null;
+    async function loadBandwidth(fill = true) {
+      clearTimeout(bwTimer);
+      const view = document.getElementById('view-firewall');
+      if (!view || view.classList.contains('hidden')) { bwPrev = null; return; }
+      try {
+        const res = await fetch('/api/firewall/bandwidth'); const d = await readJson(res);
+        if (!res.ok) return;
+        if (fill) {
+          document.getElementById('bwUp').value = d.up_mbit || '';
+          document.getElementById('bwDown').value = d.down_mbit || '';
+          const on = (d.active || {});
+          document.getElementById('bwState').innerHTML = !d.up_mbit && !d.down_mbit
+            ? `Bez limitu (interfejs ${escapeHtml(d.iface || '?')}).`
+            : `Interfejs ${escapeHtml(d.iface)}: wysyłanie ${d.up_mbit ? d.up_mbit + ' Mbit/s' : 'bez limitu'}${d.up_mbit && !on.up ? ' <span class="text-red-400">(nie działa!)</span>' : ''}, pobieranie ${d.down_mbit ? d.down_mbit + ' Mbit/s' : 'bez limitu'}${d.down_mbit && !on.down ? ' <span class="text-red-400">(nie działa!)</span>' : ''}.`;
+        }
+        const c = d.counters || {};
+        if (bwPrev && d.ts > bwPrev.ts) {
+          const dt = d.ts - bwPrev.ts, mb = (a, b) => Math.max(0, (a - b) * 8 / dt / 1e6).toFixed(1);
+          document.getElementById('bwNow').innerHTML = `Teraz: ↑ ${mb(c.tx_bytes, bwPrev.c.tx_bytes)} Mbit/s · ↓ ${mb(c.rx_bytes, bwPrev.c.rx_bytes)} Mbit/s`;
+        }
+        bwPrev = { ts: d.ts, c };
+      } catch (_) {}
+      bwTimer = setTimeout(() => loadBandwidth(false), 3000);
+    }
+    async function saveBandwidth(e, up, down) {
+      if (e) e.preventDefault();
+      up = up ?? (parseInt(document.getElementById('bwUp').value, 10) || 0);
+      down = down ?? (parseInt(document.getElementById('bwDown').value, 10) || 0);
+      try { await api('/api/firewall/bandwidth', { up_mbit: up, down_mbit: down }); showAlert(up || down ? 'Limit łącza zapisany.' : 'Limit łącza wyłączony.'); }
+      catch (err) { showAlert(err.message, true); }
+      loadBandwidth();
+    }
+    function clearBandwidth() { saveBandwidth(null, 0, 0); }
     async function loadFirewall() {
       try {
         const res = await fetch('/api/firewall');

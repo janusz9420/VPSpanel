@@ -126,6 +126,8 @@ Log in with a key instead of a password — for the administrator (the root acco
 
 **Database passwords off the process list:** when creating MySQL/MariaDB, PostgreSQL, Supabase and Redis databases, the command with the password goes on standard input, not on the command line. A client's Redis account sees only `login:*` keys and has no admin or dangerous commands (`CONFIG`, `FLUSHALL`…).
 
+**Bandwidth limit** (Firewall → Bandwidth limit): an upload and download limit in Mbit/s for the whole server, so it does not clog the home internet. Done with `tc` (HTB + fq_codel) on the default route's interface; download is shaped on the `ifb-vpspanel` device. Traffic to and from the local network (10/8, 172.16/12, 192.168/16, fe80::/10, fc00::/7) is not limited. The `vps-panel-bandwidth.service` unit restores the limit after a reboot. The card also shows the current speed (local traffic included).
+
 ## Firewall
 **Security scanner** (top of the tab): "Skanuj teraz" (scan now) checks the most common holes in a dozen or so seconds — pending security patches and automatic updates, a needed restart, SSH login (root, passwords), the firewall, databases and internal services exposed to the internet (including Docker ports, which bypass UFW), Fail2ban, accounts with root rights or without a password, SSL certificates, `.env`/`.git`/database dumps in site folders, files with 777 permissions and nginx/PHP settings that reveal versions or errors. Results are grouped as critical, to fix and OK, each with how to fix it. The scanner changes nothing. "Pełny audyt (Lynis)" installs Lynis on first use and runs over 200 tests in the background (a few minutes); it shows a 0–100 hardening index, warnings and suggestions.
 
