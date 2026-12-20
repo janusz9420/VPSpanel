@@ -512,6 +512,17 @@
         </div>
 
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-start gap-3">
+            <div class="max-w-2xl">
+              <h3 class="text-sm font-semibold text-white">Automatyczne blokowanie skanerów</h3>
+              <p class="text-xs text-zinc-500 mt-0.5">Boty cały czas przeszukują internet w poszukiwaniu dziur (pliki .env, .git, phpMyAdmin, panele logowania). Po włączeniu Fail2ban sam blokuje adresy, które to robią. Twoje adresy logowania do panelu nigdy nie są blokowane.</p>
+            </div>
+            <button id="scanBlockBtn" onclick="toggleScanBlock()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">…</button>
+          </div>
+          <div id="scanBlockBody" class="px-5 py-4 text-sm text-zinc-400">Ładowanie…</div>
+        </div>
+
+        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-5 py-4 border-b border-zinc-800 flex flex-wrap justify-between items-center gap-2">
             <div>
               <h3 class="text-sm font-semibold text-white">Reguły zapory (UFW)</h3>
@@ -2243,6 +2254,48 @@
     };
     const KNOWN_PORTS = { 22: 'SSH', 25: 'SMTP', 53: 'DNS', 80: 'HTTP', 443: 'HTTPS', 3306: 'MySQL', 5432: 'PostgreSQL', 6379: 'Redis', 8080: 'VPS Panel', 27017: 'MongoDB', 21: 'FTP', 587: 'SMTP', 993: 'IMAPS', 110: 'POP3', 143: 'IMAP' };
 
+    let scanBlock = null;
+    async function loadScanBlock() {
+      try {
+        const res = await fetch('/api/firewall/scan-block');
+        const d = await readJson(res);
+        if (!res.ok) throw new Error(errText(d, 'Błąd'));
+        scanBlock = d; renderScanBlock();
+      } catch (err) { document.getElementById('scanBlockBody').textContent = err.message; }
+    }
+    function renderScanBlock() {
+      const d = scanBlock, btn = document.getElementById('scanBlockBtn');
+      btn.textContent = d.enabled ? 'Wyłącz' : (d.installed ? 'Włącz' : 'Zainstaluj Fail2ban i włącz');
+      btn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-medium text-white ' + (d.enabled ? 'bg-zinc-800 hover:bg-zinc-700 border border-zinc-700' : 'bg-emerald-600 hover:bg-emerald-500');
+      const state = d.enabled
+        ? (d.running ? '<span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-xs">Włączone</span>' : '<span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-xs">Włączone, ale Fail2ban nie działa</span>')
+        : '<span class="px-2 py-0.5 rounded bg-zinc-500/15 text-zinc-400 text-xs">Wyłączone</span>';
+      const rules = d.rules.map(x => `<li>${escapeHtml(x.text)}</li>`).join('');
+      const list = d.banned.length
+        ? `<table class="w-full mt-2"><tbody class="divide-y divide-zinc-800">${d.banned.map(b => `<tr><td class="py-1.5 font-mono text-xs text-zinc-200">${escapeHtml(b.ip)}</td>
+            <td class="py-1.5 text-xs text-zinc-500">${b.jail === 'vps-panel-scan' ? 'szukał plików z hasłami / dziur' : 'bardzo dużo błędów 404'}</td>
+            <td class="py-1.5 text-right"><button onclick="unbanScan(${jsArg(b.ip)})" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Odblokuj</button></td></tr>`).join('')}</tbody></table>`
+        : `<p class="text-xs text-zinc-500 mt-2">${d.enabled ? 'Teraz nikt nie jest zablokowany.' : ''}</p>`;
+      document.getElementById('scanBlockBody').innerHTML = `<div class="flex items-center gap-2">${state}</div>
+        <ul class="list-disc pl-5 mt-3 text-xs text-zinc-400 space-y-1">${rules}</ul>
+        ${d.enabled ? `<div class="mt-3 text-xs text-zinc-400">Zablokowane teraz: <b class="text-white">${d.banned.length}</b></div>${list}` : ''}`;
+    }
+    async function toggleScanBlock() {
+      const on = !(scanBlock && scanBlock.enabled);
+      const btn = document.getElementById('scanBlockBtn'); btn.disabled = true;
+      try {
+        if (on && scanBlock && !scanBlock.installed) showAlert('Instalowanie Fail2ban… (do kilku minut)');
+        const d = await api('/api/firewall/scan-block', { enabled: on });
+        scanBlock = d; renderScanBlock();
+        showAlert(on ? 'Blokowanie skanerów włączone.' : 'Blokowanie skanerów wyłączone.');
+      } catch (err) { showAlert(err.message, true); }
+      finally { btn.disabled = false; }
+    }
+    async function unbanScan(ip) {
+      try { scanBlock = await api('/api/firewall/scan-block/unban', { ip }); renderScanBlock(); showAlert(`Odblokowano ${ip}`); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
     async function loadFirewall() {
       try {
         const res = await fetch('/api/firewall');
@@ -2250,6 +2303,7 @@
         if (!res.ok) throw new Error(errText(d, 'Błąd odczytu zapory'));
         fwData = d;
         renderFwStatus(); renderFwRules(); renderFwPorts();
+        loadScanBlock();
       } catch (err) {
         document.getElementById('fwStatus').innerHTML = `<span class="text-sm text-red-400 whitespace-pre-wrap">${escapeHtml(err.message)}</span>`;
       }
@@ -2770,6 +2824,7 @@
         <div class="text-[11px] text-zinc-500 mt-0.5">${sub || ''}</div></div>`;
     }
 
+    let ownIps = new Set();
     function topTable(title, rows, keyLabel, empty, mono = true, blockReason = '') {
       const max = Math.max(1, ...rows.map(r => r.count));
       const body = rows.length ? rows.map(r => `
@@ -2777,7 +2832,9 @@
           <td class="px-4 py-2 ${mono ? 'font-mono text-xs' : 'text-xs'} text-zinc-200 max-w-0 w-full"><div class="truncate" title="${escapeHtml(r.key)}">${escapeHtml(r.key)}</div>
             <div class="mt-1 h-1 rounded-full bg-zinc-500/20"><div class="h-1 rounded-full" style="width:${(r.count / max * 100).toFixed(1)}%;background:#3b82f6"></div></div></td>
           <td class="px-4 py-2 text-right text-xs text-zinc-300 whitespace-nowrap align-top">${fmtNum(r.count)}</td>
-          ${blockReason ? `<td class="pr-3 py-2 align-top"><button onclick="blockIpFromStats(${jsArg(r.key)}, ${jsArg(blockReason)})" title="Zablokuj ten adres w zaporze" class="px-2 py-0.5 rounded bg-red-600/80 hover:bg-red-600 text-[11px] text-white">Zablokuj</button></td>` : ''}
+          ${blockReason ? `<td class="pr-3 py-2 align-top">${ownIps.has(r.key)
+            ? '<span title="Z tego adresu logujesz się do panelu (albo inny administrator) — nie blokuj go" class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-[11px] whitespace-nowrap">to Ty</span>'
+            : `<button onclick="blockIpFromStats(${jsArg(r.key)}, ${jsArg(blockReason)})" title="Zablokuj ten adres w zaporze" class="px-2 py-0.5 rounded bg-red-600/80 hover:bg-red-600 text-[11px] text-white">Zablokuj</button>`}</td>` : ''}
         </tr>`).join('') : `<tr><td colspan="3" class="px-4 py-4 text-xs text-zinc-500">${empty}</td></tr>`;
       return `<div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
         <div class="px-4 py-3 border-b border-zinc-800 text-sm font-semibold text-white">${title}</div>
@@ -2840,6 +2897,7 @@
         const d = await readJson(res);
         if (!res.ok) throw new Error(errText(d, 'Błąd statystyk'));
         document.getElementById('statsGenerated').textContent = `Stan na ${d.generated_at}`;
+        ownIps = new Set(d.own_ips || []);
         const h = d.http, err = h.statuses['4xx'] + h.statuses['5xx'];
         const scans = h.scanners.reduce((a, x) => a + x.count, 0);
         document.getElementById('statTiles').innerHTML = [

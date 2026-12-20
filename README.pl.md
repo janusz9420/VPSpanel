@@ -106,6 +106,8 @@ Zakładka **Logi i Monitoring**:
 > Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
 
 ## Firewall
+**Automatyczne blokowanie skanerów** (na górze zakładki): po włączeniu panel instaluje Fail2ban (jeśli go nie ma) i sam blokuje adresy, które szukają na stronach plików z hasłami i dziur (`.env`, `.git`, phpMyAdmin…) — 3 próby w 10 minut to blokada na dobę — albo zbierają bardzo dużo błędów 404 (40 w 5 minut to blokada na godzinę). Lista zablokowanych z przyciskiem „Odblokuj”. Adresy, z których administratorzy logują się do panelu, nie są blokowane, a w statystykach są oznaczone „to Ty” zamiast przycisku „Zablokuj”.
+
 Zakładka **Firewall** pokazuje reguły UFW i otwarte porty jako tabele z akcjami: dodawanie i usuwanie reguł, otwieranie i blokowanie portów, blokowanie adresów IP (także jednym kliknięciem ze statystyk ataków), włączanie zapory. Panel nie pozwala odciąć sobie dostępu: porty 22 (SSH) i 8080 (panel) są chronione, a przy włączaniu zapory otwierane automatycznie.
 
 ## Automatyczne kopie zapasowe
@@ -137,6 +139,7 @@ server {
     server_name panel.mojafirma.pl;
     location / {
         proxy_pass https://127.0.0.1:8080;
+        access_log /var/log/nginx/vps-panel-proxy.log;  # ruch panelu osobno, nie w statystykach stron
         proxy_ssl_verify off;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;

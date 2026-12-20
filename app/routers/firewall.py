@@ -237,6 +237,45 @@ class Toggle(BaseModel):
     enable: bool
 
 
+class ScanBlock(BaseModel):
+    enabled: bool
+
+
+@router.get("/scan-block")
+def scan_block_status(request: Request):
+    require_admin(request)
+    from app import scanblock
+    return scanblock.status()
+
+
+@router.post("/scan-block")
+def scan_block_set(payload: ScanBlock, request: Request):
+    """Automatic blocking of web scanners (Fail2ban jails on the sites' access log)."""
+    require_admin(request)
+    from app import scanblock
+    me = request.client.host if request.client else ""
+    try:
+        notes = scanblock.enable([me]) if payload.enabled else (scanblock.disable() or ["Blokowanie skanerów wyłączone"])
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {**scanblock.status(), "notes": notes}
+
+
+class Unban(BaseModel):
+    ip: str
+
+
+@router.post("/scan-block/unban")
+def scan_block_unban(payload: Unban, request: Request):
+    require_admin(request)
+    from app import scanblock
+    try:
+        scanblock.unban(payload.ip)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="To nie jest adres IP")
+    return scanblock.status()
+
+
 @router.post("/toggle")
 def toggle(payload: Toggle, request: Request):
     require_admin(request)

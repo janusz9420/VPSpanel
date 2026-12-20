@@ -106,6 +106,8 @@ The **Logi i Monitoring** tab:
 > Firewall statistics need UFW logging turned on: `sudo ufw logging on`.
 
 ## Firewall
+**Automatic scanner blocking** (top of the tab): when turned on, the panel installs Fail2ban (if missing) and blocks addresses that search the sites for password files and holes (`.env`, `.git`, phpMyAdmin…) — 3 attempts in 10 minutes means a one-day block — or collect very many 404 errors (40 in 5 minutes means a one-hour block). The blocked list has an "Odblokuj" (unblock) button. Addresses administrators log in to the panel from are never blocked, and the statistics mark them "to Ty" (you) instead of showing a block button.
+
 The **Firewall** tab shows UFW rules and open ports as tables with actions: add and delete rules, open and block ports, block IP addresses (also with one click from the attack statistics), turn the firewall on. The panel will not let you lock yourself out: ports 22 (SSH) and 8080 (panel) are protected and opened automatically when the firewall is turned on.
 
 ## Scheduled backups
@@ -137,6 +139,7 @@ server {
     server_name panel.mycompany.com;
     location / {
         proxy_pass https://127.0.0.1:8080;
+        access_log /var/log/nginx/vps-panel-proxy.log;  # panel traffic kept apart from site statistics
         proxy_ssl_verify off;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;

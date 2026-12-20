@@ -97,6 +97,12 @@ def login(payload: LoginRequest, request: Request):
     clear_failures(ip)
     log_login(username, ip, True, "zalogowano", ua)
     user = load_users()[username]
+    if user.get("role") == "admin":
+        try:  # an admin's address is never banned as a scanner
+            from app import scanblock
+            scanblock.refresh_ignore([ip])
+        except Exception:  # noqa: BLE001
+            pass
     resp = JSONResponse({"status": "ok", "user": public_view(username, user)})
     resp.set_cookie(
         SESSION_COOKIE,

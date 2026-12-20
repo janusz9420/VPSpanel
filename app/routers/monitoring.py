@@ -31,7 +31,11 @@ def logs(request: Request, source: str = "nginx_error", lines: int = 200, search
 @router.get("/stats")
 def stats(request: Request, hours: int = 24):
     require_admin(request)
-    return monitoring.compute_stats(hours)
+    out = monitoring.compute_stats(hours)
+    me = request.client.host if request.client else ""
+    out["own_ips"] = sorted(monitoring.own_ips([me]))  # shown as "you", without a block button
+    out["your_ip"] = me
+    return out
 
 
 class SmtpSettings(BaseModel):

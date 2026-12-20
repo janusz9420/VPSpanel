@@ -46,6 +46,12 @@ def _start_background_jobs():
         _domains.fix_web_access_all()
     except Exception:  # noqa: BLE001 — never stop the panel from starting
         pass
+    try:
+        from app import monitoring as _monitoring, scanblock as _scanblock
+        _monitoring.separate_panel_log()
+        _scanblock.refresh_ignore()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 STATIC_DIR = Path(__file__).parent / "static"

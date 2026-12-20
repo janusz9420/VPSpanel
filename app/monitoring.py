@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Set, Tuple
 
 from app.system import run_cmd
 from app.users import CONFIG_DIR, LOGIN_LOG_FILE, _write_private
@@ -21,6 +21,7 @@ from app.users import CONFIG_DIR, LOGIN_LOG_FILE, _write_private
 LOG_SOURCES: Dict[str, dict] = {
     "nginx_access": {"label": "Nginx — ruch (access.log)", "group": "WWW", "path": "/var/log/nginx/access.log"},
     "nginx_error": {"label": "Nginx — błędy (error.log)", "group": "WWW", "path": "/var/log/nginx/error.log"},
+    "nginx_panel": {"label": "Nginx — ruch do panelu (proxy)", "group": "WWW", "path": "/var/log/nginx/vps-panel-proxy.log"},
     "php_fpm": {"label": "PHP-FPM", "group": "WWW", "glob": "/var/log/php*-fpm.log"},
     "letsencrypt": {"label": "Certbot / Let's Encrypt", "group": "WWW", "path": "/var/log/letsencrypt/letsencrypt.log"},
     "auth": {"label": "Logowania SSH / sudo (auth.log)", "group": "Bezpieczeństwo", "path": "/var/log/auth.log", "journal": ["-u", "ssh", "-u", "sshd"]},
@@ -35,6 +36,63 @@ LOG_SOURCES: Dict[str, dict] = {
     "mail": {"label": "Poczta (mail.log)", "group": "Bazy i poczta", "path": "/var/log/mail.log", "journal": ["-u", "postfix"]},
     "docker": {"label": "Docker", "group": "Bazy i poczta", "journal": ["-u", "docker"]},
 }
+
+PANEL_PROXY_LOG = "/var/log/nginx/vps-panel-proxy.log"
+NGINX_SITES = Path("/etc/nginx/sites-available")
+_PANEL_PROXY_RE = re.compile(r"proxy_pass\s+https?://(?:127\.0\.0\.1|localhost|\[::1\]):8080\b")
+
+
+def separate_panel_log() -> List[str]:
+    """nginx sites that put the panel under a domain (proxy to :8080) get their own access log,
+    so the panel's own clicks don't count as site traffic or trigger attack alerts."""
+    changed = []
+    if not NGINX_SITES.is_dir():
+        return changed
+    backups = {}
+    for f in NGINX_SITES.iterdir():
+        if not f.is_file():
+            continue
+        try:
+            text = f.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if not _PANEL_PROXY_RE.search(text) or "access_log" in text:
+            continue
+        new = re.sub(r"^([ \t]*)server_name\s[^;]*;[ \t]*$",
+                     lambda m: f"{m.group(0)}\n{m.group(1)}access_log {PANEL_PROXY_LOG};", text, flags=re.M)
+        if new != text:
+            backups[f] = text
+            f.write_text(new, encoding="utf-8")
+            changed.append(f.name)
+    if changed:
+        if run_cmd(["nginx", "-t"]).ok:
+            run_cmd(["systemctl", "reload", "nginx"])
+        else:  # leave nginx exactly as it was
+            for f, text in backups.items():
+                f.write_text(text, encoding="utf-8")
+            changed = []
+    return changed
+
+
+def own_ips(extra: Iterable[str] = ()) -> Set[str]:
+    """Addresses the administrators log in from (their own, not attackers): last login of every
+    admin plus successful admin logins in the last 30 days."""
+    from app.users import load_users
+    users = load_users(quiet=True)
+    admins = {name for name, u in users.items() if u.get("role") == "admin"}
+    ips = {u.get("last_login_ip", "") for name, u in users.items() if name in admins}
+    since = datetime.now() - timedelta(days=30)
+    if LOGIN_LOG_FILE.exists():
+        for raw in tail_lines(LOGIN_LOG_FILE, 5000):
+            try:
+                e = json.loads(raw)
+                if e.get("ok") and e.get("username") in admins and datetime.strptime(e["time"], "%Y-%m-%d %H:%M:%S") >= since:
+                    ips.add(e.get("ip", ""))
+            except (ValueError, KeyError):
+                continue
+    ips.update(extra)
+    return {ip for ip in ips if ip and ip not in ("127.0.0.1", "::1", "testclient")}
+
 
 TAIL_BYTES = 30 * 1024 * 1024  # never read more than the last 30 MB of a log
 
@@ -400,9 +458,11 @@ def detect(cfg: dict) -> List[Tuple[str, str]]:
     over("panel_failed", stats["panel"]["failed"], "Adresy IP:\n" + ips(stats["panel"]["top_ips"]))
     over("ssh_failed", stats["ssh"]["failed"], "Adresy IP:\n" + ips(stats["ssh"]["top_ips"]) + "\nLoginy:\n" + ips(stats["ssh"]["top_users"]))
     over("http_5xx", stats["http"]["statuses"]["5xx"], "Najczęstsze ścieżki:\n" + ips(stats["http"]["top_paths"]))
-    over("http_scan", sum(x["count"] for x in stats["http"]["scanners"]), "Skanujące IP:\n" + ips(stats["http"]["scanners"]))
-    top_ip = stats["http"]["top_ips"][0]["count"] if stats["http"]["top_ips"] else 0
-    over("http_flood", top_ip, "Adresy IP:\n" + ips(stats["http"]["top_ips"]))
+    mine = own_ips()  # the admins' own traffic is not an attack
+    scanners = [x for x in stats["http"]["scanners"] if x["key"] not in mine]
+    over("http_scan", sum(x["count"] for x in scanners), "Skanujące IP:\n" + ips(scanners))
+    others = [x for x in stats["http"]["top_ips"] if x["key"] not in mine]
+    over("http_flood", others[0]["count"] if others else 0, "Adresy IP:\n" + ips(others))
     over("ufw_blocked", stats["firewall"]["blocked"], "Adresy IP:\n" + ips(stats["firewall"]["top_ips"]))
     return found
 
