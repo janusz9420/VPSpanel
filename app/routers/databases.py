@@ -75,23 +75,13 @@ def install_engine(payload: EngineInstall):
     if engine not in SUPPORTED_ENGINES:
         raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
 
-    if engine == "supabase":
-        from app.routers import appstore
+    if engine == "supabase":  # the safe installer (own secrets, local ports), in the background
+        from app import supabase
         try:
-            if not appstore.is_installed("docker"):
-                appstore.install("docker")
-            if not appstore.is_installed("git"):
-                appstore.install("git")
-        except RuntimeError as e:
-            raise HTTPException(status_code=500, detail=str(e))
-        clone_res = run_cmd(["git", "clone", "--depth", "1", "https://github.com/supabase/supabase", "/opt/supabase"], timeout=300)
-        if not clone_res.ok and "already exists" not in clone_res.stderr:
-            raise HTTPException(status_code=500, detail=cmd_error(clone_res, "Pobieranie Supabase"))
-        run_cmd(["cp", "/opt/supabase/docker/.env.example", "/opt/supabase/docker/.env"])
-        up_res = run_cmd(["docker", "compose", "-f", "/opt/supabase/docker/docker-compose.yml", "up", "-d"], timeout=300)
-        if not up_res.ok:
-            raise HTTPException(status_code=500, detail=cmd_error(up_res, "Uruchamianie Supabase"))
-        return {"status": "installed", "engine": "supabase"}
+            supabase.start_install()
+        except (RuntimeError, ValueError) as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {"status": "installing", "engine": "supabase"}
 
     if engine in ("mysql", "mariadb"):
         other = "mariadb-server" if engine == "mysql" else "mysql-server"
@@ -146,16 +136,11 @@ def create_database(payload: DatabaseCreate, request: Request = None):
             f"GRANT ALL PRIVILEGES ON `{db_name}`.* TO '{username}'@'localhost'; "
             f"FLUSH PRIVILEGES;"
         )
-        res = run_cmd(["mysql", "-e", sql])
+        res = run_cmd(["mysql"], input_text=sql)  # SQL on stdin: the password never shows in the process list
     elif engine == "postgresql":
-        res_user = run_cmd([
-            "sudo", "-u", "postgres", "psql", "-c",
-            f"CREATE USER {username} WITH PASSWORD '{password}';"
-        ])
-        res = run_cmd([
-            "sudo", "-u", "postgres", "psql", "-c",
-            f"CREATE DATABASE {db_name} OWNER {username};"
-        ])
+        psql = ["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1"]
+        res_user = run_cmd(psql, input_text=f"CREATE USER {username} WITH PASSWORD '{password}';\n")
+        res = run_cmd(psql, input_text=f"CREATE DATABASE {db_name} OWNER {username};\n")
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "mongodb":
@@ -166,18 +151,20 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         if not res.ok:
             raise HTTPException(status_code=500, detail=mongo.error_text(res, "Tworzenie bazy (mongodb)"))
     elif engine == "supabase":
-        res_user = run_cmd([
-            "docker", "exec", "supabase-db", "psql", "-U", "postgres", "-c",
-            f"CREATE USER {username} WITH PASSWORD '{password}';"
-        ])
-        res = run_cmd([
-            "docker", "exec", "supabase-db", "psql", "-U", "postgres", "-c",
-            f"CREATE DATABASE {db_name} OWNER {username};"
-        ])
+        psql = ["docker", "exec", "-i", "supabase-db", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1"]
+        res_user = run_cmd(psql, input_text=f"CREATE USER {username} WITH PASSWORD '{password}';\n")
+        res = run_cmd(psql, input_text=f"CREATE DATABASE {db_name} OWNER {username};\n")
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "redis":
-        res = run_cmd(["redis-cli", "ACL", "SETUSER", username, "on", f">{password}", "~*", "+@all"])
+        # Only its own keys and channels ("<user>:..."), no admin or dangerous commands (CONFIG,
+        # FLUSHALL, DEBUG, KEYS…): an account must not read other clients' data or write files.
+        # The command goes on stdin, so the password is not in the process list.
+        quoted = '"' + payload.password.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        res = run_cmd(["redis-cli"], input_text=(
+            f"ACL SETUSER {username} reset on >{quoted} ~{username}:* &{username}:* +@all -@admin -@dangerous\n"))
+        if res.ok and "ERR" in res.stdout:
+            res = type(res)(False, res.stdout, res.stdout, 1)
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
 
@@ -185,7 +172,10 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         raise HTTPException(status_code=500, detail=cmd_error(res, f"Tworzenie bazy ({engine})"))
     if site:
         _register(db_name, engine, username, site)
-    return {"status": "created", "engine": engine, "database": db_name, "user": username, "domain": site}
+    out = {"status": "created", "engine": engine, "database": db_name, "user": username, "domain": site}
+    if engine == "redis":
+        out["note"] = f"Konto Redis widzi tylko klucze zaczynające się od „{username}:”."
+    return out
 
 
 import json
@@ -314,3 +304,42 @@ def mongo_adopt(payload: MongoAdopt):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"ok": True}
+
+
+# ---------- Supabase (admin only)
+
+class SupabaseInstall(BaseModel):
+    domain: str = ""
+    wipe: bool = False  # reinstall an installation on the example secrets (deletes its data)
+
+
+class SupabaseControl(BaseModel):
+    action: str
+
+
+@router.get("/supabase")
+def supabase_status(secrets: bool = False):
+    from app import supabase
+    return supabase.status(with_secrets=secrets)
+
+
+@router.post("/supabase/install")
+def supabase_install(payload: SupabaseInstall):
+    from app import supabase
+    try:
+        supabase.start_install(payload.domain.strip(), payload.wipe)
+    except (RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return supabase.status()
+
+
+@router.post("/supabase/control")
+def supabase_control(payload: SupabaseControl):
+    from app import supabase
+    try:
+        supabase.control(payload.action)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return supabase.status()
