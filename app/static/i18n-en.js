@@ -1037,7 +1037,7 @@ window.I18N_EN = {
 "ustawiasz przy pierwszym wejściu": "you set it on first visit",
 "użytkownik": "user",
 "w Postfix": "in Postfix",
-"według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez SFTP/FTP.": "using the template from Settings — you won't see them in the panel. Limits are soft: at 90% the client gets a warning; over the limit, FTP uploads are blocked.",
+"według szablonu z Ustawień — nie zobaczysz ich w panelu. Limity są miękkie: przy 90% klient dostaje ostrzeżenie, po przekroczeniu blokowane jest wgrywanie przez SFTP/FTP.": "using the template from Settings — you won't see them in the panel. Limits are soft: at 90% the client gets a warning; over the limit, SFTP/FTP uploads are blocked.",
 "wersja": "version",
 "wstrzymane": "paused",
 "wszystkie bazy danych": "all databases",
