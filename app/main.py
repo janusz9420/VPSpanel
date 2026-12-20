@@ -41,6 +41,11 @@ def _start_background_jobs():
     backups_core.start_scheduler()
     quotas.start_checker()
     autoupdate.start_scheduler()
+    try:
+        from app.routers import domains as _domains
+        _domains.fix_web_access_all()
+    except Exception:  # noqa: BLE001 — never stop the panel from starting
+        pass
 
 
 STATIC_DIR = Path(__file__).parent / "static"

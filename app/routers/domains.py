@@ -25,6 +25,32 @@ class SSLRequest(BaseModel):
     email: str = ""
 
 
+def allow_web_access(root: str) -> None:
+    """Let nginx (www-data) reach a site folder under /home. Debian 13 creates home folders
+    with mode 700, so nginx could not get in and answered 404. The folders above the site get
+    o+x (pass through only, their contents still cannot be listed); the site folder gets o+rx."""
+    p = Path(root)
+    if not p.is_absolute() or len(p.parts) < 4 or p.parts[1] != "home" or not p.is_dir():
+        return
+    run_cmd(["chmod", "o+rx", str(p)])
+    for parent in p.parents:
+        if parent in (Path("/home"), Path("/")):
+            break
+        run_cmd(["chmod", "o+x", str(parent)])
+
+
+def fix_web_access_all() -> None:
+    """For sites created before allow_web_access existed: run at panel start."""
+    import re as _re
+    for name in site_names():
+        try:
+            m = _re.search(r"^\s*root\s+([^;]+);", (NGINX_AVAILABLE / name).read_text(encoding="utf-8"), _re.M)
+        except OSError:
+            continue
+        if m:
+            allow_web_access(m.group(1).strip())
+
+
 def site_names() -> list:
     """Websites the panel manages: nginx site files named like a domain. Skips the panel's
     own helper sites (vps-panel-*, e.g. Adminer), 'default' and other programs' *.conf files."""
@@ -97,6 +123,7 @@ def add_domain(payload: DomainCreate):
     root = custom_root or f"/home/{site_user}/htdocs/{domain}"
     Path(root).mkdir(parents=True, exist_ok=True)
 
+    allow_web_access(root)
     index_file = Path(root) / "index.html"
     if not index_file.exists():
         index_file.write_text(f"<h1>{domain} is live!</h1>\n", encoding="utf-8")
