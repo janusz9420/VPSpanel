@@ -396,6 +396,7 @@
 
         <!-- Stats -->
         <div id="ltab-stats" class="ltab-view space-y-4">
+          <div id="statsResetNote" class="hidden px-4 py-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs text-sky-300 flex flex-wrap items-center gap-2"></div>
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div class="flex gap-1 p-1 rounded-lg bg-[#111113] border border-zinc-800" id="statsRange">
               <button data-h="1" onclick="loadMonitorStats(1)" class="px-3 py-1 rounded-md text-xs text-zinc-400">1 h</button>
@@ -405,6 +406,7 @@
             </div>
             <div class="flex items-center gap-3">
               <span id="statsGenerated" class="text-[11px] text-zinc-500"></span>
+              <button onclick="resetStats()" title="Liczy od nowa od tej chwili — widać tylko, kto atakuje teraz. Logi na serwerze zostają." class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Wyczyść statystyki</button>
               <button onclick="loadMonitorStats()" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Odśwież</button>
             </div>
           </div>
@@ -2978,6 +2980,12 @@
             <span class="text-zinc-400">${k} ${meta[k][0]}</span><span class="ml-auto text-zinc-200 font-medium">${fmtNum(v)} <span class="text-zinc-500">(${(v / total * 100).toFixed(1)}%)</span></span></div>`).join('')}</div>`;
     }
 
+    async function resetStats(clear) {
+      if (!clear && !confirm('Wyczyścić statystyki?\n\nLiczenie zacznie się od zera od tej chwili, więc zobaczysz tylko, kto atakuje teraz. Logi na serwerze zostają — w każdej chwili możesz wrócić do pełnego okresu.')) return;
+      try { await api('/api/monitoring/stats/reset', { clear: !!clear }); loadMonitorStats(); }
+      catch (err) { showAlert(err.message, true); }
+    }
+
     async function loadMonitorStats(hours) {
       if (hours) statsHours = hours;
       document.querySelectorAll('#statsRange button').forEach(b => b.className = `px-3 py-1 rounded-md text-xs ${b.dataset.h == statsHours ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'}`);
@@ -2987,6 +2995,9 @@
         const d = await readJson(res);
         if (!res.ok) throw new Error(errText(d, 'Błąd statystyk'));
         document.getElementById('statsGenerated').textContent = `Stan na ${d.generated_at}`;
+        const rn = document.getElementById('statsResetNote');
+        rn.classList.toggle('hidden', !d.reset_at);
+        if (d.reset_at) rn.innerHTML = `<span>Statystyki wyczyszczone ${escapeHtml(d.reset_at)} — liczone są tylko nowsze wpisy.</span> <button onclick="resetStats(true)" class="underline hover:text-white">Pokaż pełny okres</button>`;
         ownIps = new Set(d.own_ips || []);
         blockedIps = new Set(d.blocked_ips || []);
         const h = d.http, err = h.statuses['4xx'] + h.statuses['5xx'];

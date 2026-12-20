@@ -105,6 +105,8 @@ The **Logi i Monitoring** tab:
 
 > Firewall statistics need UFW logging turned on: `sudo ufw logging on`.
 
+**Wyczyść statystyki** (clear statistics, Logs and Monitoring → Statistics): counting starts from zero at the moment of the click, so you see who is attacking now. The logs on the server stay, and "Pokaż pełny okres" goes back to the full range. E-mail alerts keep working as before.
+
 ## Firewall
 **Security scanner** (top of the tab): "Skanuj teraz" (scan now) checks the most common holes in a dozen or so seconds — pending security patches and automatic updates, a needed restart, SSH login (root, passwords), the firewall, databases and internal services exposed to the internet (including Docker ports, which bypass UFW), Fail2ban, accounts with root rights or without a password, SSL certificates, `.env`/`.git`/database dumps in site folders, files with 777 permissions and nginx/PHP settings that reveal versions or errors. Results are grouped as critical, to fix and OK, each with how to fix it. The scanner changes nothing. "Pełny audyt (Lynis)" installs Lynis on first use and runs over 200 tests in the background (a few minutes); it shows a 0–100 hardening index, warnings and suggestions.
 

@@ -246,10 +246,30 @@ def _top(counter: Counter, n: int = 10) -> List[dict]:
     return [{"key": k, "count": c} for k, c in counter.most_common(n)]
 
 
-def compute_stats(hours: int = 24) -> dict:
+STATS_RESET_FILE = CONFIG_DIR / "stats-reset.json"
+
+
+def stats_reset_at() -> Optional[datetime]:
+    try:
+        return datetime.strptime(json.loads(STATS_RESET_FILE.read_text(encoding="utf-8"))["at"], "%Y-%m-%d %H:%M:%S")
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def reset_stats(clear: bool = False) -> None:
+    """Start counting statistics from now. The logs themselves are left untouched."""
+    if clear:
+        STATS_RESET_FILE.unlink(missing_ok=True)
+    else:
+        _write_private(STATS_RESET_FILE, json.dumps({"at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}))
+
+
+def compute_stats(hours: int = 24, use_reset: bool = True) -> dict:
     hours = max(1, min(hours, 24 * 30))
     now = datetime.now()
     since = now - timedelta(hours=hours)
+    reset = stats_reset_at() if use_reset else None
+    start = max(since, reset) if reset else since  # entries before "Wyczyść statystyki" are not counted
     bucket_hours = 1 if hours <= 48 else 24
     n_buckets = hours // bucket_hours
 
@@ -266,7 +286,7 @@ def compute_stats(hours: int = 24) -> dict:
         if not m:
             continue
         t = _parse_nginx_time(m.group("time"))
-        if not t or t < since:
+        if not t or t < start:
             continue
         total += 1
         status = int(m.group("status"))
@@ -289,7 +309,7 @@ def compute_stats(hours: int = 24) -> dict:
     nginx_errors = 0
     for line in _lines_for("nginx_error", 20_000):
         try:
-            if datetime.strptime(line[:19], "%Y/%m/%d %H:%M:%S") >= since:
+            if datetime.strptime(line[:19], "%Y/%m/%d %H:%M:%S") >= start:
                 nginx_errors += 1
         except ValueError:
             continue
@@ -298,7 +318,7 @@ def compute_stats(hours: int = 24) -> dict:
     ssh_fail_ips, ssh_fail_users, ssh_ok = Counter(), Counter(), []
     for line in _lines_for("auth", 100_000):
         t = _parse_syslog_time(line, now)
-        if not t or t < since:
+        if not t or t < start:
             continue
         m = SSH_FAIL_RE.search(line)
         if m:
@@ -313,7 +333,7 @@ def compute_stats(hours: int = 24) -> dict:
     ufw_ips, ufw_ports = Counter(), Counter()
     for line in _lines_for("ufw", 100_000):
         t = _parse_syslog_time(line, now)
-        if not t or t < since:
+        if not t or t < start:
             continue
         m = UFW_RE.search(line)
         if m:
@@ -329,7 +349,7 @@ def compute_stats(hours: int = 24) -> dict:
                 t = datetime.strptime(e["time"], "%Y-%m-%d %H:%M:%S")
             except (ValueError, KeyError):
                 continue
-            if t < since:
+            if t < start:
                 continue
             if e.get("ok"):
                 panel_ok += 1
@@ -339,6 +359,7 @@ def compute_stats(hours: int = 24) -> dict:
     labels = [(since + timedelta(hours=i * bucket_hours)).strftime("%d.%m %H:00" if bucket_hours == 1 else "%d.%m") for i in range(n_buckets)]
     return {
         "hours": hours,
+        "reset_at": reset.strftime("%Y-%m-%d %H:%M:%S") if reset and reset > since else "",
         "generated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
         "http": {
             "total": total,
@@ -470,7 +491,7 @@ def detect(cfg: dict) -> List[Tuple[str, str]]:
 def _compute_minutes(window_hours: float) -> dict:
     # Re-use compute_stats with a fake "now - window" by patching datetime arithmetic:
     # simplest correct approach is to compute for 1h and re-filter by minutes.
-    stats = compute_stats(1) if window_hours <= 1 else compute_stats(int(window_hours + 0.999))
+    stats = compute_stats(1, use_reset=False) if window_hours <= 1 else compute_stats(int(window_hours + 0.999), use_reset=False)
     if window_hours >= 1:
         return stats
     # Narrow down using the hourly-less data we have: recompute the counters that

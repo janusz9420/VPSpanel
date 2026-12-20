@@ -42,6 +42,18 @@ def stats(request: Request, hours: int = 24):
     return out
 
 
+class StatsReset(BaseModel):
+    clear: bool = False  # True = show the full range again
+
+
+@router.post("/stats/reset")
+def stats_reset(payload: StatsReset, request: Request):
+    """"Wyczyść statystyki": count only what happens from now on (logs are not deleted)."""
+    require_admin(request)
+    monitoring.reset_stats(payload.clear)
+    return {"ok": True}
+
+
 class SmtpSettings(BaseModel):
     host: str = "localhost"
     port: int = 25

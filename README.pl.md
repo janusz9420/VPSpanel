@@ -105,6 +105,8 @@ Zakładka **Logi i Monitoring**:
 
 > Statystyki zapory wymagają włączonego logowania UFW: `sudo ufw logging on`.
 
+**Wyczyść statystyki** (Logi i Monitoring → Statystyki): liczenie zaczyna się od zera od chwili kliknięcia, żeby było widać, kto atakuje teraz. Logi na serwerze zostają, a „Pokaż pełny okres” wraca do całego zakresu. Alerty e-mail działają dalej normalnie.
+
 ## Firewall
 **Skaner bezpieczeństwa** (na górze zakładki): „Skanuj teraz” w kilkanaście sekund sprawdza najczęstsze luki — oczekujące poprawki bezpieczeństwa i automatyczne aktualizacje, wymagany restart, logowanie do SSH (root, hasła), zaporę, bazy danych i usługi wewnętrzne wystawione do internetu (także porty Dockera, które omijają UFW), Fail2ban, konta z prawami roota i bez hasła, certyfikaty SSL, pliki `.env`/`.git`/zrzuty baz w folderach stron, pliki z uprawnieniami 777 i ustawienia nginx/PHP zdradzające wersje lub błędy. Wyniki są podzielone na „Krytyczne”, „Do poprawy” i „W porządku”, każdy z opisem, jak naprawić. Skaner niczego nie zmienia. „Pełny audyt (Lynis)” instaluje przy pierwszym użyciu Lynis i uruchamia ponad 200 testów w tle (kilka minut); pokazuje wskaźnik utwardzenia 0–100, ostrzeżenia i sugestie (po angielsku).
 
