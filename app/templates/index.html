@@ -352,15 +352,33 @@
           <button onclick="fileCreate(true)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Folder</button>
           <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer">⬆ Wgraj pliki<input type="file" multiple class="hidden" onchange="fileUpload(this)" /></label>
         </div>
+        <div id="fileSelBar" class="hidden sticky top-0 z-10 flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-800 backdrop-blur">
+          <span id="fileSelCount" class="text-xs text-emerald-200 font-medium"></span>
+          <button onclick="filesDownloadZip()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">⬇ Pobierz jako ZIP</button>
+          <button onclick="filesMoveOpen()" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Przenieś do…</button>
+          <button onclick="filesDeleteSelected()" class="px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-xs font-medium text-white">Usuń zaznaczone</button>
+          <button onclick="filesClearSel()" class="ml-auto px-3 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-white">Odznacz</button>
+        </div>
+        <div id="fileMoveBox" class="hidden bg-[#111113] border border-zinc-700 rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-zinc-400">Przenieś do:</span>
+            <button onclick="moveBrowse(moveDir.replace(/\/[^/]*\/?$/, '') || '/')" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-xs text-white">↑</button>
+            <input id="fileMoveDest" onkeydown="if(event.key==='Enter') moveBrowse(this.value)" class="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white font-mono" />
+            <button onclick="filesMoveDo()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white">Przenieś tutaj</button>
+            <button onclick="document.getElementById('fileMoveBox').classList.add('hidden')" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">Anuluj</button>
+          </div>
+          <div id="fileMoveDirs" translate="no" class="max-h-56 overflow-auto flex flex-wrap gap-1.5 text-xs"></div>
+        </div>
+        <form id="fileZipForm" method="post" action="/api/files/download-zip" class="hidden"><input type="hidden" name="paths" /></form>
         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-x-auto">
           <table class="w-full text-sm whitespace-nowrap">
             <thead class="text-[11px] uppercase tracking-wide text-zinc-500 border-b border-zinc-800">
-              <tr><th class="px-5 py-2.5 text-left font-medium">Nazwa</th><th class="px-3 py-2.5 text-right font-medium">Rozmiar</th><th class="px-3 py-2.5 text-left font-medium">Zmieniono</th><th class="px-3 py-2.5 text-left font-medium">Uprawnienia</th><th class="px-5 py-2.5 text-right font-medium">Akcje</th></tr>
+              <tr><th class="pl-5 pr-1 py-2.5 w-6"><input id="fileSelAll" type="checkbox" onchange="filesSelectAll(this.checked)" title="Zaznacz wszystko" class="accent-emerald-500" /></th><th class="px-3 py-2.5 text-left font-medium">Nazwa</th><th class="px-3 py-2.5 text-right font-medium">Rozmiar</th><th class="px-3 py-2.5 text-left font-medium">Zmieniono</th><th class="px-3 py-2.5 text-left font-medium">Uprawnienia</th><th class="px-5 py-2.5 text-right font-medium">Akcje</th></tr>
             </thead>
             <tbody id="filesList" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
-        <p class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
+        <p class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć. Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
       </div>
 
       <!-- VIEW: Backups -->
@@ -3119,6 +3137,68 @@
       loadFiles();
     }
 
+    const fileSel = new Set(); let fileEntries = [], moveDir = '/';
+    function filesSelUpdate() {
+      const n = fileSel.size, bar = document.getElementById('fileSelBar');
+      bar.classList.toggle('hidden', !n);
+      bar.classList.toggle('flex', !!n);
+      document.getElementById('fileSelCount').textContent = `Zaznaczono: ${n}`;
+      const all = document.getElementById('fileSelAll');
+      all.checked = n > 0 && n === fileEntries.length;
+      all.indeterminate = n > 0 && n < fileEntries.length;
+      if (!n) document.getElementById('fileMoveBox').classList.add('hidden');
+    }
+    function fileToggle(cb) { cb.checked ? fileSel.add(cb.dataset.path) : fileSel.delete(cb.dataset.path); filesSelUpdate(); }
+    function filesSelectAll(on) {
+      document.querySelectorAll('#filesList .file-sel').forEach(cb => { cb.checked = on; on ? fileSel.add(cb.dataset.path) : fileSel.delete(cb.dataset.path); });
+      filesSelUpdate();
+    }
+    function filesClearSel() { filesSelectAll(false); }
+    function filesDownloadZip() {
+      if (!fileSel.size) return;
+      const form = document.getElementById('fileZipForm');
+      form.paths.value = JSON.stringify([...fileSel]);
+      form.submit();  // a plain form: the browser saves the ZIP while the server builds it
+      showAlert('Pakowanie i pobieranie ZIP — przy dużych folderach chwilę potrwa.');
+    }
+    async function filesDeleteSelected() {
+      const list = [...fileSel];
+      if (!list.length || !confirm(`Usunąć ${list.length} zaznaczonych plików/folderów (razem z zawartością folderów)?\n\n${list.slice(0, 15).join('\n')}${list.length > 15 ? '\n…' : ''}\n\nTego nie da się cofnąć.`)) return;
+      const errs = [];
+      for (const path of list) {
+        try { await api('/api/files/delete', { path }); } catch (err) { errs.push(`${path}: ${err.message}`); }
+      }
+      showAlert(errs.length ? `Nie usunięto ${errs.length}: ${errs.join('; ')}` : `Usunięto: ${list.length}.`, !!errs.length);
+      loadFiles();
+    }
+    function filesMoveOpen() {
+      document.getElementById('fileMoveBox').classList.remove('hidden');
+      moveBrowse(filesDir());
+    }
+    async function moveBrowse(path) {
+      moveDir = path || '/';
+      document.getElementById('fileMoveDest').value = moveDir;
+      const box = document.getElementById('fileMoveDirs');
+      try {
+        const res = await fetch(`/api/files?path=${encodeURIComponent(moveDir)}`); const d = await readJson(res);
+        if (!res.ok) { box.innerHTML = `<span class="text-red-400">${escapeHtml(errText(d, 'Błąd'))}</span>`; return; }
+        moveDir = d.path; document.getElementById('fileMoveDest').value = moveDir;
+        const dirs = d.entries.filter(e => e.is_dir && !fileSel.has(e.path));
+        box.innerHTML = dirs.length ? dirs.map(e => `<button onclick="moveBrowse(${jsArg(e.path)})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200">📁 ${escapeHtml(e.name)}</button>`).join('')
+          : '<span class="text-zinc-500">Brak podfolderów — możesz przenieść tutaj.</span>';
+      } catch (_) {}
+    }
+    async function filesMoveDo() {
+      const dest = document.getElementById('fileMoveDest').value.trim(), list = [...fileSel];
+      if (!dest || !list.length) return;
+      try {
+        const d = await api('/api/files/move', { paths: list, dest });
+        const msg = `Przeniesiono: ${d.moved.length}` + (d.failed.length ? ` · nie przeniesiono ${d.failed.length}: ` + d.failed.map(f => `${f.path.split('/').pop()} (${f.error})`).join('; ') : '');
+        showAlert(msg, d.failed.length > 0);
+      } catch (err) { showAlert(err.message, true); }
+      document.getElementById('fileMoveBox').classList.add('hidden');
+      loadFiles();
+    }
     async function loadFiles() {
       const el = document.getElementById('filesList');
       const path = filesDir();
@@ -3129,12 +3209,14 @@
       try {
         const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
         const data = await readJson(res);
-        if (!res.ok) { el.innerHTML = `<tr><td colspan="5" class="px-5 py-4 text-zinc-400">${escapeHtml(errText(data, 'Błąd'))}</td></tr>`; return; }
-        if (!data.entries.length) { el.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-zinc-500">Folder jest pusty.</td></tr>`; return; }
+        fileSel.clear(); fileEntries = data.entries || []; filesSelUpdate();
+        if (!res.ok) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-4 text-zinc-400">${escapeHtml(errText(data, 'Błąd'))}</td></tr>`; return; }
+        if (!data.entries.length) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-zinc-500">Folder jest pusty.</td></tr>`; return; }
         const btn = 'px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white';
         el.innerHTML = data.entries.map(f => `
           <tr class="hover:bg-zinc-900/50">
-            <td class="px-5 py-2" translate="no"><button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="text-left ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</button></td>
+            <td class="pl-5 pr-1 py-2"><input type="checkbox" data-path="${escapeHtml(f.path)}" onchange="fileToggle(this)" class="file-sel accent-emerald-500" /></td>
+            <td class="px-3 py-2" translate="no"><button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="text-left ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</button></td>
             <td class="px-3 py-2 text-right text-xs text-zinc-400 tabular-nums">${f.is_dir ? '' : fmtBytes(f.size)}</td>
             <td class="px-3 py-2 text-xs text-zinc-400">${escapeHtml(f.modified || '')}</td>
             <td class="px-3 py-2 text-xs text-zinc-500 font-mono">${escapeHtml(f.mode || '')} ${escapeHtml(f.owner || '')}</td>

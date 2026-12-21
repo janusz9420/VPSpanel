@@ -1,19 +1,22 @@
-"""File manager (admin only): browse, edit, create, rename, delete, upload, download.
+"""File manager (admin only): browse, edit, create, rename, move, delete, upload, download
+(one file, or several files and folders at once as a ZIP streamed while it is built).
 
 Guards: only absolute paths; system folders and the panel itself cannot be deleted
 or renamed; text editing is limited to 2 MB and non-binary files; new files and
 folders get the owner of the folder they are created in (so www-data keeps
 access to site files).
 """
+import json
 import os
 import shutil
 import stat
+import zipfile
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Iterator, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/api/files", tags=["files"])
@@ -43,6 +46,11 @@ class PathIn(BaseModel):
 class RenameIn(BaseModel):
     path: str
     new_name: str
+
+
+class MoveIn(BaseModel):
+    paths: List[str]
+    dest: str  # target folder
 
 
 class CreateIn(BaseModel):
@@ -229,3 +237,116 @@ async def upload(path: str = Form(...), file: UploadFile = File(...), overwrite:
             tmp.unlink()
     _inherit_owner(target)
     return {"status": "uploaded", "path": _posix(target), "size": written}
+
+
+@router.post("/move")
+def move(payload: MoveIn):
+    """Move files and folders into another folder. Each item is done on its own: the reply
+    lists what moved and what did not (and why)."""
+    if not payload.paths:
+        raise HTTPException(status_code=400, detail="Nie zaznaczono żadnych plików")
+    dest = _abs(payload.dest)
+    if not dest.is_dir():
+        raise HTTPException(status_code=404, detail=f"Nie ma folderu {payload.dest}")
+    ds = _posix(dest).rstrip("/") or "/"
+    if any(ds == t or ds.startswith(t + "/") for t in PROTECTED_TREES):
+        raise HTTPException(status_code=403, detail=f"Do {ds} nie można przenosić plików (folder systemowy albo panelu).")
+    moved, failed = [], []
+    for raw in payload.paths:
+        try:
+            src = _abs(raw)
+            if not src.exists() and not src.is_symlink():
+                raise HTTPException(status_code=404, detail="nie istnieje")
+            _guard(src, "przenoszenie")
+            ss = _posix(src)
+            if src.parent == dest:
+                raise HTTPException(status_code=400, detail="już jest w tym folderze")
+            if ds == ss or ds.startswith(ss.rstrip("/") + "/"):
+                raise HTTPException(status_code=400, detail="nie można przenieść folderu do niego samego")
+            target = dest / src.name
+            if target.exists() or target.is_symlink():
+                raise HTTPException(status_code=409, detail=f"{src.name} już istnieje w folderze docelowym")
+            shutil.move(str(src), str(target))
+            moved.append(_posix(target))
+        except HTTPException as e:
+            failed.append({"path": raw, "error": str(e.detail)})
+        except OSError as e:
+            failed.append({"path": raw, "error": e.strerror or str(e)})
+    return {"moved": moved, "failed": failed}
+
+
+class _Pipe:
+    """A write-only stream for zipfile: collects what is written so it can be sent at once."""
+    def __init__(self):
+        self.buf = bytearray()
+
+    def write(self, b) -> int:
+        self.buf += b
+        return len(b)
+
+    def flush(self) -> None:
+        pass
+
+    def take(self) -> bytes:
+        out = bytes(self.buf)
+        self.buf.clear()
+        return out
+
+
+def _zip_items(paths: List[Path]) -> Iterator[bytes]:
+    """Stream a ZIP of files and folders (no temporary file; symlinks are skipped)."""
+    pipe = _Pipe()
+    with zipfile.ZipFile(pipe, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6, allowZip64=True) as zf:
+        for top in paths:
+            base = top.parent
+            if top.is_symlink():
+                continue
+            files = [top] if top.is_file() else []
+            if top.is_dir():
+                for root, dirs, names in os.walk(top, followlinks=False):
+                    dirs[:] = sorted(d for d in dirs if not os.path.islink(os.path.join(root, d)))
+                    rel = Path(root).relative_to(base).as_posix()
+                    if not names and not dirs:
+                        zf.writestr(rel + "/", b"")  # keep empty folders
+                    files += [Path(root) / n for n in sorted(names)]
+            for f in files:
+                if f.is_symlink() or not f.is_file():
+                    continue
+                try:
+                    st = f.stat()
+                    info = zipfile.ZipInfo(f.relative_to(base).as_posix(), datetime.fromtimestamp(st.st_mtime).timetuple()[:6])
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.external_attr = (st.st_mode & 0xFFFF) << 16
+                    with open(f, "rb") as src, zf.open(info, "w", force_zip64=True) as dst:
+                        while chunk := src.read(1024 * 1024):
+                            dst.write(chunk)
+                            if len(pipe.buf) >= 1024 * 1024:
+                                yield pipe.take()
+                except OSError:
+                    continue  # unreadable file: skip it, keep the rest
+                yield pipe.take()
+    yield pipe.take()
+
+
+@router.post("/download-zip")
+def download_zip(paths: str = Form(...)):
+    """paths: a JSON list. Sent by a plain form (so the browser saves the file as it arrives)."""
+    try:
+        items = json.loads(paths)
+        assert isinstance(items, list) and items and all(isinstance(x, str) for x in items)
+    except (ValueError, AssertionError):
+        raise HTTPException(status_code=400, detail="Nie zaznaczono żadnych plików")
+    resolved = []
+    for raw in items:
+        p = _abs(raw)
+        if not p.exists():
+            raise HTTPException(status_code=404, detail=f"Nie ma {raw}")
+        resolved.append(p)
+    name = (resolved[0].name if len(resolved) == 1 else (resolved[0].parent.name or "pliki")) or "pliki"
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    return StreamingResponse(_zip_items(resolved), media_type="application/zip",
+                             headers={"Content-Disposition": f'attachment; filename="{_ascii(name)}-{stamp}.zip"'})
+
+
+def _ascii(name: str) -> str:
+    return "".join(c if c.isascii() and (c.isalnum() or c in "._-") else "_" for c in name)[:60] or "pliki"

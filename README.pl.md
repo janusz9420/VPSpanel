@@ -10,7 +10,7 @@ Lekki panel do zarządzania serwerem Linux (Ubuntu / Debian) oparty o **FastAPI*
 - **Aplikacje dla stron** jednym kliknięciem: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo oraz automatyzacje **n8n**; aplikację można też usunąć ze strony jednym przyciskiem.
 - **Instalator komponentów**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, serwer FTP (opcjonalny), Fail2ban, Certbot. Każdy komponent można **naprawić** albo **usunąć** z panelu.
 - **Bazy danych, DNS, poczta, pliki**: bazy MySQL/MariaDB/PostgreSQL (z przyciskiem do **Adminera**), strefy DNS w **Bind9**, skrzynki w **Postfix**, konta **SFTP** zamknięte w folderze strony.
-- **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
+- **Menedżer plików**: przeglądanie, edycja, wgrywanie, pobieranie (także wielu plików i folderów naraz jako ZIP), przenoszenie, zmiana nazwy i usuwanie, z ochroną folderów systemowych.
 - **Kontenery, logi, system**: **Docker / Docker Compose**, przeglądarka logów i statystyki ataków, kopie zapasowe według harmonogramu, **Cron**, **UFW**, usługi `systemd`.
 - **Przegląd serwera**: CPU, RAM, dysk oraz liczniki stron, użytkowników, baz danych, skrzynek, kont SFTP, aplikacji i kopii zapasowych.
 - **System operacyjny**: wersja Linuksa i jądra, do kiedy jest wspierana, oczekujące aktualizacje (z zaznaczeniem poprawek bezpieczeństwa), instalacja jednym kliknięciem, przycisk restartu, gdy system go wymaga, oraz automatyczne aktualizacje systemu (unattended-upgrades: tylko bezpieczeństwo albo wszystkie, opcjonalny restart o wybranej godzinie).
@@ -96,6 +96,8 @@ Docker instaluje się na całym serwerze (raz), a aplikacje w kontenerach — ja
 
 ## Menedżer plików
 Zakładka **Pliki** (tylko administrator): przeglądanie folderów, edycja plików tekstowych do 2 MB (Ctrl+S zapisuje), tworzenie plików i folderów, zmiana nazwy, usuwanie, wgrywanie (do 512 MB) i pobieranie. Foldery systemowe, pliki panelu i dane baz są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.
+
+**Zaznaczanie wielu plików:** pola wyboru przy plikach i folderach (oraz „zaznacz wszystko”) pokazują pasek z akcjami: **Pobierz jako ZIP** (archiwum jest pakowane w locie, bez pliku tymczasowego na serwerze; dowiązania symboliczne są pomijane), **Przenieś do…** (wybór folderu docelowego; pliki, które już tam są, nie są nadpisywane, a folder nie trafi do samego siebie) i **Usuń zaznaczone**. Foldery systemowe i pliki panelu są chronione tak jak przy pojedynczych plikach.
 
 ## Logi, statystyki i powiadomienia o atakach
 Zakładka **Logi i Monitoring**:

@@ -10,7 +10,7 @@ A lightweight management panel for Linux servers (Ubuntu / Debian), built on **F
 - **One-click website apps**: WordPress, WooCommerce, PrestaShop, OpenCart, Joomla, Moodle, Nextcloud, MediaWiki, Matomo and **n8n** automations; an app can also be removed from a site with one button.
 - **Component installer**: MySQL / MariaDB, PostgreSQL, MongoDB, Redis, Memcached, Adminer, Node.js + PM2, PHP, Composer, Python, Git, Docker + Compose, FTP server (optional), Fail2ban, Certbot. Every component can be **repaired** or **removed** from the panel.
 - **Databases, DNS, mail, files**: MySQL/MariaDB/PostgreSQL databases (with a button to **Adminer**), DNS zones in **Bind9**, mailboxes in **Postfix**, **SFTP** accounts locked to the site's folder.
-- **File manager**: browse, edit, upload, download, rename and delete, with system folders protected.
+- **File manager**: browse, edit, upload, download (also several files and folders at once as a ZIP), move, rename and delete, with system folders protected.
 - **Containers, logs, system**: **Docker / Docker Compose**, log viewer and attack statistics, scheduled backups, **Cron**, **UFW**, `systemd` services.
 - **Server overview**: CPU, RAM, disk, plus counts of sites, users, databases, mailboxes, SFTP accounts, apps and backup schedules.
 - **Operating system**: Linux version and kernel, how long it is supported, pending updates (security ones marked), one-click install, a restart button when the system needs one, and automatic system updates (unattended-upgrades: security only or all, optional restart at a set hour).
@@ -96,6 +96,8 @@ Docker is installed once for the whole server; container apps such as n8n are at
 
 ## File manager
 The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in.
+
+**Selecting several files:** checkboxes next to files and folders (and "select all") show a bar of actions: **Download as ZIP** (the archive is packed on the fly, no temporary file on the server; symbolic links are skipped), **Move to…** (pick the target folder; files already there are not overwritten and a folder never goes into itself) and **Delete selected**. System folders and the panel's files are protected just as for single files.
 
 ## Logs, statistics and attack alerts
 The **Logi i Monitoring** tab:
