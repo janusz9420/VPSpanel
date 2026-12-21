@@ -43,6 +43,11 @@ def _start_background_jobs():
     quotas.start_checker()
     autoupdate.start_scheduler()
     try:
+        from app import geoblock
+        geoblock.start_refresher()
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         from app.routers import domains as _domains
         _domains.fix_web_access_all()
     except Exception:  # noqa: BLE001 — never stop the panel from starting

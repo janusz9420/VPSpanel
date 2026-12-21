@@ -359,3 +359,57 @@ def bandwidth_set(payload: BandwidthLimit, request: Request):
         raise HTTPException(status_code=400, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ---------- country filter (admin only)
+
+class GeoBlock(BaseModel):
+    enabled: bool
+    countries: List[str] = ["PL"]
+    exceptions: List[str] = []
+    world_ports: List[str] = ["80"]
+    add_my_ip: bool = False
+
+
+def _admin_ip(request: Request) -> str:
+    """The admin's real address; behind the local nginx proxy it comes in X-Forwarded-For
+    (trusted only when the connection itself is from this machine)."""
+    host = request.client.host if request.client else ""
+    if host in ("127.0.0.1", "::1"):
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        if fwd:
+            return fwd
+    return host
+
+
+@router.get("/geo")
+def geo_status(request: Request):
+    require_admin(request)
+    from app import geoblock
+    return {**geoblock.status(), "my_ip": _admin_ip(request)}
+
+
+@router.post("/geo")
+def geo_set(payload: GeoBlock, request: Request):
+    require_admin(request)
+    from app import geoblock
+    try:
+        out = geoblock.apply(payload.enabled, payload.countries, payload.exceptions, payload.world_ports,
+                             admin_ip=_admin_ip(request), add_my_ip=payload.add_my_ip)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    return {**out, "my_ip": _admin_ip(request)}
+
+
+@router.post("/geo/refresh")
+def geo_refresh(request: Request):
+    require_admin(request)
+    from app import geoblock
+    try:
+        return {**geoblock.refresh(), "my_ip": _admin_ip(request)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
