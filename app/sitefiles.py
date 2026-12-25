@@ -235,6 +235,29 @@ class SiteFiles:
             _os.close(fd)
         return join(parts + [name])
 
+    def mkdirs(self, folder: str, dirs: List[List[str]]) -> int:
+        """Make folders (parents come first in the list); existing ones are left as they are."""
+        base, made = split(folder), 0
+        for parts in dirs:
+            fd = self._dir(base + parts[:-1])
+            try:
+                st = self._lstat(fd, parts[-1])
+                if st is None:
+                    _os.mkdir(parts[-1], 0o777, dir_fd=fd)
+                    new = _os.open(parts[-1], _DIR, dir_fd=fd)
+                    try:
+                        self._inherit_owner(new, fd)
+                    finally:
+                        _os.close(new)
+                    made += 1
+                elif not stat.S_ISDIR(st.st_mode):
+                    raise SiteFileError(409, f"{'/'.join(parts)} już istnieje i nie jest folderem")
+            except OSError as e:
+                raise _err(e)
+            finally:
+                _os.close(fd)
+        return made
+
     def upload(self, folder: str, name: str, src: BinaryIO, max_bytes: int, too_big: str, overwrite: bool) -> int:
         parts, name = split(folder), valid_name(name)
         fd = self._dir(parts)

@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 
 from app import quotas, siteapps
 from app.routers import domains
-from app.routers.files import MAX_EDIT_BYTES, MAX_UPLOAD_BYTES, CreateIn, FileWrite, MoveIn, PathIn, RenameIn, _ascii
+from app.routers.files import MAX_EDIT_BYTES, MAX_UPLOAD_BYTES, CreateIn, FileWrite, MkdirsIn, MoveIn, PathIn, RenameIn, _ascii, split_dirs
 from app.sitefiles import CHUNK, SiteFileError, SiteFiles
 from app.system import validate_domain
 from app.users import require_domain
@@ -104,6 +104,16 @@ def create(domain: str, payload: CreateIn, request: Request):
         raise _http(e)
 
 
+@router.post("/mkdirs")
+def mkdirs(domain: str, payload: MkdirsIn, request: Request):
+    site = _site(request, domain)
+    _space_left(validate_domain(domain))
+    try:
+        return {"status": "created", "made": site.mkdirs(payload.path, split_dirs(payload.dirs))}
+    except SiteFileError as e:
+        raise _http(e)
+
+
 @router.post("/rename")
 def rename(domain: str, payload: RenameIn, request: Request):
     try:
@@ -150,7 +160,7 @@ def upload(domain: str, request: Request, path: str = Form(...), file: UploadFil
         size = site.upload(path, name, file.file, min(left, MAX_UPLOAD_BYTES), too_big, overwrite)
     except SiteFileError as e:
         raise _http(e)
-    siteapps.forget_usage(validate_domain(domain))  # the next file is measured against the real space left
+    siteapps.add_usage(validate_domain(domain), size)
     return {"status": "uploaded", "path": path.rstrip("/") + "/" + name, "size": size}
 
 

@@ -53,6 +53,27 @@ class MoveIn(BaseModel):
     dest: str  # target folder
 
 
+class MkdirsIn(BaseModel):
+    path: str  # existing folder
+    dirs: List[str]  # folders to make in it, e.g. "photos/2024"; those that exist are fine
+
+
+MAX_DIRS = 20000
+
+
+def split_dirs(dirs: List[str]) -> List[List[str]]:
+    """Checked parts of each relative folder, parents first."""
+    if len(dirs) > MAX_DIRS:
+        raise HTTPException(status_code=413, detail="Za dużo folderów naraz — wgraj je przez SFTP")
+    out = set()
+    for d in dirs:
+        parts = d.split("/")
+        for part in parts:
+            _valid_name(part)
+        out.update(tuple(parts[:i]) for i in range(1, len(parts) + 1))
+    return [list(p) for p in sorted(out)]
+
+
 class CreateIn(BaseModel):
     path: str  # parent folder
     name: str
@@ -178,6 +199,28 @@ def create(payload: CreateIn):
         target.touch()
     _inherit_owner(target)
     return {"status": "created", "path": _posix(target)}
+
+
+@router.post("/mkdirs")
+def mkdirs(payload: MkdirsIn):
+    """The folders of an uploaded folder tree, before its files are sent."""
+    base = _abs(payload.path)
+    if not base.is_dir():
+        raise HTTPException(status_code=404, detail=f"Nie ma folderu {payload.path}")
+    made = 0
+    for parts in split_dirs(payload.dirs):
+        target = base.joinpath(*parts)
+        if target.is_dir():
+            continue
+        try:
+            target.mkdir()
+        except FileExistsError:
+            raise HTTPException(status_code=409, detail=f"{'/'.join(parts)} już istnieje i nie jest folderem")
+        except OSError as e:
+            raise HTTPException(status_code=400, detail=f"{'/'.join(parts)}: {e.strerror}")
+        _inherit_owner(target)
+        made += 1
+    return {"status": "created", "made": made}
 
 
 @router.post("/rename")

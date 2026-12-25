@@ -56,7 +56,7 @@ USER_ALLOWED = [
     ("POST", r"/api/sites/[^/]+/install"),
     ("POST", r"/api/sites/[^/]+/remove-app"),
     ("GET", r"/api/sites/[^/]+/files(/read|/download)?"),
-    ("POST", r"/api/sites/[^/]+/files/(write|create|rename|move|delete|upload|download-zip)"),
+    ("POST", r"/api/sites/[^/]+/files/(write|create|mkdirs|rename|move|delete|upload|download-zip)"),
     ("GET", r"/api/appstore/adminer"),
     ("POST", r"/api/sites/[^/]+/usage/refresh"),
     ("GET", r"/api/dns/[^/]+"),

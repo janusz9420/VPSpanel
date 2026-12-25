@@ -347,7 +347,7 @@
       <div id="view-files" class="main-view hidden">
         <div id="filesPanel" class="space-y-4">
         <div class="flex flex-wrap gap-2">
-          <button onclick="goParentDir()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">↑ W górę</button>
+          <button onclick="goParentDir()" data-drop=".." class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">↑ W górę</button>
           <input id="filePathInput" type="text" value="/var/www" onkeydown="if(event.key==='Enter') loadFiles()" class="flex-1 min-w-[200px] px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white font-mono" />
           <button onclick="loadFiles()" class="px-5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">Otwórz</button>
         </div>
@@ -356,6 +356,7 @@
           <button onclick="fileCreate(false)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Plik</button>
           <button onclick="fileCreate(true)" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs text-white">+ Folder</button>
           <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer">⬆ Wgraj pliki<input type="file" multiple class="hidden" onchange="fileUpload(this)" /></label>
+          <label class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer">⬆ Wgraj folder<input type="file" webkitdirectory multiple class="hidden" onchange="fileUpload(this)" /></label>
         </div>
         <div id="fileSelBar" class="hidden sticky top-0 z-10 flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-950/80 border border-emerald-800 backdrop-blur">
           <span id="fileSelCount" class="text-xs text-emerald-200 font-medium"></span>
@@ -375,7 +376,7 @@
           <div id="fileMoveDirs" translate="no" class="max-h-56 overflow-auto flex flex-wrap gap-1.5 text-xs"></div>
         </div>
         <form id="fileZipForm" method="post" action="/api/files/download-zip" class="hidden"><input type="hidden" name="paths" /></form>
-        <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-x-auto">
+        <div id="filesBox" class="bg-[#111113] border border-zinc-800 rounded-xl overflow-x-auto">
           <table class="w-full text-sm whitespace-nowrap">
             <thead class="text-[11px] uppercase tracking-wide text-zinc-500 border-b border-zinc-800">
               <tr><th class="pl-5 pr-1 py-2.5 w-6"><input id="fileSelAll" type="checkbox" onchange="filesSelectAll(this.checked)" title="Zaznacz wszystko" class="accent-emerald-500" /></th><th class="px-3 py-2.5 text-left font-medium">Nazwa</th><th class="px-3 py-2.5 text-right font-medium">Rozmiar</th><th class="px-3 py-2.5 text-left font-medium">Zmieniono</th><th class="px-3 py-2.5 text-left font-medium">Uprawnienia</th><th class="px-5 py-2.5 text-right font-medium">Akcje</th></tr>
@@ -383,6 +384,7 @@
             <tbody id="filesList" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
+        <p class="text-[11px] text-zinc-500">Przeciągnij plik lub folder na inny folder (albo na ścieżkę u góry), żeby go przenieść. Pliki i całe foldery z komputera możesz upuścić prosto na listę.</p>
         <p id="filesHintAdmin" class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć. Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
         <p id="filesHintSite" class="hidden text-[11px] text-zinc-500">To pliki tej strony („/” to jej główny folder). Kliknij plik, żeby go edytować (tekst do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć.</p>
         </div>
@@ -3280,27 +3282,140 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
-    async function fileUpload(input) {
-      const files = [...input.files];
+    // ---------- uploading files and whole folders ----------
+    let uploadBusy = false;
+    function fileUpload(input) {
+      const items = [...input.files].map(f => {
+        const parts = (f.webkitRelativePath || f.name).split('/');  // "folder/sub/file.txt" for a chosen folder
+        return { file: f, dir: parts.slice(0, -1).join('/') };
+      });
       input.value = '';
-      for (const f of files) {
-        const send = async overwrite => {
-          const fd = new FormData();
-          fd.append('path', filesDir()); fd.append('file', f); fd.append('overwrite', overwrite ? 'true' : 'false');
-          const res = await fetch(`${filesApi}/upload`, { method: 'POST', body: fd });
-          return [res, await readJson(res)];
-        };
-        try {
-          showAlert(`Wgrywanie ${f.name} (${fmtBytes(f.size)})…`);
-          let [res, d] = await send(false);
-          if (res.status === 409 && confirm(`${f.name} już istnieje. Nadpisać?`)) [res, d] = await send(true);
-          else if (res.status === 409) continue;
-          if (!res.ok) throw new Error(errText(d, 'Błąd wgrywania'));
-          showAlert(`Wgrano ${f.name}`);
-        } catch (err) { showAlert(`${f.name}: ${err.message}`, true); }
-      }
-      loadFiles();
+      uploadItems(items, [], filesDir());
     }
+    async function uploadItems(items, dirs, dest) {
+      if (!items.length && !dirs.length) return;
+      if (uploadBusy) { showAlert('Poczekaj, aż skończy się poprzednie wgrywanie', true); return; }
+      uploadBusy = true;
+      const base = filesApi;  // stays the same even if another site is opened meanwhile
+      const awake = setInterval(markActive, 30000);  // a long upload is not idleness
+      const total = items.length, errs = [];
+      let done = 0, skipped = 0;
+      const send = async (it, overwrite) => {
+        const fd = new FormData();
+        fd.append('path', it.dir ? joinPath(dest, it.dir) : dest); fd.append('overwrite', overwrite ? 'true' : 'false'); fd.append('file', it.file, it.file.name);
+        const res = await fetch(`${base}/upload`, { method: 'POST', body: fd });
+        return [res, await readJson(res)];
+      };
+      const run = async (list, overwrite) => {
+        const queue = [...list], exist = [];
+        const worker = async () => {
+          for (let it; (it = queue.shift());) {
+            const name = (it.dir ? it.dir + '/' : '') + it.file.name;
+            showAlert(total === 1 ? `Wgrywanie ${name} (${fmtBytes(it.file.size)})…` : `Wgrywanie plików: ${done + errs.length + exist.length + 1} z ${total}…`);
+            try {
+              const [res, d] = await send(it, overwrite);
+              if (res.status === 409 && !overwrite) { exist.push(it); continue; }
+              if (!res.ok) throw new Error(errText(d, 'Błąd wgrywania'));
+              done++;
+            } catch (err) { errs.push(`${name}: ${err.message}`); }
+          }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+        return exist;
+      };
+      try {
+        const need = [...new Set([...dirs, ...items.map(it => it.dir)].filter(Boolean))];
+        if (need.length) await api(`${base}/mkdirs`, { path: dest, dirs: need });
+        const exist = await run(items, false);
+        if (exist.length) {
+          const names = exist.slice(0, 8).map(it => (it.dir ? it.dir + '/' : '') + it.file.name).join('\n') + (exist.length > 8 ? '\n…' : '');
+          if (confirm(`Te pliki już istnieją (${exist.length}):\n\n${names}\n\nNadpisać?`)) await run(exist, true);
+          else skipped = exist.length;
+        }
+        let msg = total ? `Wgrano plików: ${done}` : `Utworzono folderów: ${need.length}`;
+        if (skipped) msg += ` · pominięto: ${skipped}`;
+        if (errs.length) msg += ` · błędy: ${errs.length} — ${errs.slice(0, 5).join('; ')}${errs.length > 5 ? '…' : ''}`;
+        showAlert(msg, errs.length > 0);
+      } catch (err) { showAlert(err.message, true); }
+      clearInterval(awake);
+      uploadBusy = false;
+      if (base === filesApi) loadFiles();
+    }
+    window.addEventListener('beforeunload', e => { if (uploadBusy) { e.preventDefault(); e.returnValue = ''; } });
+
+    // ---------- drag and drop: rows onto folders, files and folders from the computer ----------
+    let dragPaths = null, dropEl = null;
+    function dropMark(el) {
+      if (dropEl === el) return;
+      const css = ['outline', 'outline-2', 'outline-emerald-500', '-outline-offset-2', 'bg-emerald-500/10'];
+      if (dropEl) dropEl.classList.remove(...css);
+      if (el) el.classList.add(...css);
+      dropEl = el;
+    }
+    const isFileDrag = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+    function dropTarget(e) {
+      const el = e.target.closest('[data-drop]');
+      if (!el) return [null, filesDir()];
+      return [el, el.dataset.drop === '..' ? (filesDir().split('/').slice(0, -1).join('/') || '/') : el.dataset.drop];
+    }
+    // can the dragged rows go there: not into themselves and not where they already are
+    const canDropRows = dest => dragPaths.some(p => p !== dest && !dest.startsWith(p + '/') && (p.split('/').slice(0, -1).join('/') || '/') !== dest);
+    async function readDropped(entries) {
+      const items = [], dirs = [], errs = [];
+      const walk = async (entry, dir) => {
+        try {
+          if (entry.isFile) { items.push({ file: await new Promise((ok, no) => entry.file(ok, no)), dir }); return; }
+          const path = (dir ? dir + '/' : '') + entry.name, reader = entry.createReader();
+          dirs.push(path);
+          for (;;) {  // readEntries gives at most 100 at a time
+            const part = await new Promise((ok, no) => reader.readEntries(ok, no));
+            if (!part.length) break;
+            for (const x of part) await walk(x, path);
+          }
+        } catch (_) { errs.push(entry.name); }
+      };
+      for (const x of entries) await walk(x, '');
+      return { items, dirs, errs };
+    }
+    (function initFileDrag() {
+      const panel = document.getElementById('filesPanel');
+      panel.addEventListener('dragstart', e => {
+        const row = e.target.closest && e.target.closest('tr[draggable="true"]');
+        if (!row) return;
+        const path = row.dataset.row;
+        dragPaths = fileSel.has(path) ? [...fileSel] : [path];  // a ticked row takes all ticked ones along
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragPaths.join('\n'));
+      });
+      panel.addEventListener('dragend', () => { dragPaths = null; dropMark(null); });
+      panel.addEventListener('dragover', e => {
+        const [el, dest] = dropTarget(e);
+        if (dragPaths) {
+          if (!el || !canDropRows(dest)) { dropMark(null); return; }
+          e.preventDefault(); e.dataTransfer.dropEffect = 'move'; dropMark(el);
+        } else if (isFileDrag(e)) {
+          e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropMark(el || document.getElementById('filesBox'));
+        }
+      });
+      panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) dropMark(null); });
+      panel.addEventListener('drop', async e => {
+        const [el, dest] = dropTarget(e), rows = dragPaths;
+        dropMark(null); dragPaths = null;
+        if (rows) { e.preventDefault(); if (el) filesMoveTo(rows, dest); return; }
+        if (!isFileDrag(e)) return;
+        e.preventDefault();
+        // the entries can only be taken before the first await
+        const entries = [...e.dataTransfer.items].filter(x => x.kind === 'file').map(x => x.webkitGetAsEntry && x.webkitGetAsEntry()).filter(Boolean);
+        if (!entries.length) { uploadItems([...e.dataTransfer.files].map(file => ({ file, dir: '' })), [], dest); return; }
+        const got = await readDropped(entries);
+        if (got.errs.length && !confirm(`Nie udało się odczytać: ${got.errs.slice(0, 5).join(', ')}. Wgrać resztę?`)) return;
+        uploadItems(got.items, got.dirs, dest);
+      });
+      // a file dropped next to the list must not replace the panel with that file
+      ['dragover', 'drop'].forEach(ev => window.addEventListener(ev, e => {
+        if (isFileDrag(e) && !e.defaultPrevented && !(e.target.matches && e.target.matches('input[type=file]'))) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; }
+      }));
+    })();
 
     const fileSel = new Set(); let fileEntries = [], moveDir = '/';
     function filesSelUpdate() {
@@ -3357,12 +3472,15 @@
     async function filesMoveDo() {
       const dest = document.getElementById('fileMoveDest').value.trim(), list = [...fileSel];
       if (!dest || !list.length) return;
+      await filesMoveTo(list, dest);
+      document.getElementById('fileMoveBox').classList.add('hidden');
+    }
+    async function filesMoveTo(list, dest) {
       try {
         const d = await api(`${filesApi}/move`, { paths: list, dest });
-        const msg = `Przeniesiono: ${d.moved.length}` + (d.failed.length ? ` · nie przeniesiono ${d.failed.length}: ` + d.failed.map(f => `${f.path.split('/').pop()} (${f.error})`).join('; ') : '');
+        const msg = `Przeniesiono do ${dest}: ${d.moved.length}` + (d.failed.length ? ` · nie przeniesiono ${d.failed.length}: ` + d.failed.map(f => `${f.path.split('/').pop()} (${f.error})`).join('; ') : '');
         showAlert(msg, d.failed.length > 0);
       } catch (err) { showAlert(err.message, true); }
-      document.getElementById('fileMoveBox').classList.add('hidden');
       loadFiles();
     }
     async function loadFiles() {
@@ -3370,8 +3488,8 @@
       const path = filesDir();
       const crumbs = document.getElementById('fileCrumbs');
       const parts = path.split('/').filter(Boolean);
-      crumbs.innerHTML = `<button onclick="openDir('/')" class="hover:text-white">/</button>` + parts.map((p, i) =>
-        `<button onclick="openDir(${jsArg('/' + parts.slice(0, i + 1).join('/'))})" class="hover:text-white">${escapeHtml(p)}</button>`).join('<span class="text-zinc-600">/</span>');
+      crumbs.innerHTML = `<button onclick="openDir('/')" data-drop="/" class="px-1 rounded hover:text-white">/</button>` + parts.map((p, i) =>
+        `<button onclick="openDir(${jsArg('/' + parts.slice(0, i + 1).join('/'))})" data-drop="${escapeHtml('/' + parts.slice(0, i + 1).join('/'))}" class="px-1 rounded hover:text-white">${escapeHtml(p)}</button>`).join('<span class="text-zinc-600">/</span>');
       try {
         const from = filesApi, res = await fetch(`${from}?path=${encodeURIComponent(path)}`);
         const data = await readJson(res);
@@ -3381,9 +3499,9 @@
         if (!data.entries.length) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-zinc-500">Folder jest pusty.</td></tr>`; return; }
         const btn = 'px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white';
         el.innerHTML = data.entries.map(f => `
-          <tr class="hover:bg-zinc-900/50">
+          <tr draggable="${!f.protected}" data-row="${escapeHtml(f.path)}" ${f.is_dir ? `data-drop="${escapeHtml(f.path)}"` : ''} class="hover:bg-zinc-900/50">
             <td class="pl-5 pr-1 py-2"><input type="checkbox" data-path="${escapeHtml(f.path)}" onchange="fileToggle(this)" class="file-sel accent-emerald-500" /></td>
-            <td class="px-3 py-2" translate="no"><button onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="text-left ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</button></td>
+            <td class="px-3 py-2" translate="no"><span role="button" tabindex="0" onkeydown="if (event.key === 'Enter') this.click()" onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="cursor-pointer ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</span></td>
             <td class="px-3 py-2 text-right text-xs text-zinc-400 tabular-nums">${f.is_dir ? '' : fmtBytes(f.size)}</td>
             <td class="px-3 py-2 text-xs text-zinc-400">${escapeHtml(f.modified || '')}</td>
             <td class="px-3 py-2 text-xs text-zinc-500 font-mono">${escapeHtml(f.mode || '')} ${escapeHtml(f.owner || '')}</td>

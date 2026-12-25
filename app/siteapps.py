@@ -158,6 +158,15 @@ def usage(domain: str, root: Optional[Path], db_names: List[str], extra_dirs: Op
     return data
 
 
+def add_usage(domain: str, size: int) -> None:
+    """Count an uploaded file in the cached result, so a folder of many files is held to the
+    space limit without measuring the whole site after each one."""
+    for key, (_, data) in list(_du_cache.items()):
+        if key[0] == domain:
+            data["files"] += size
+            data["total"] += size
+
+
 def forget_usage(domain: str) -> None:
     for key in [k for k in list(_du_cache) if k[0] == domain]:
         _du_cache.pop(key, None)
