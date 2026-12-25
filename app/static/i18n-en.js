@@ -853,7 +853,7 @@ window.I18N_EN = {
 "Przerwano: instalacja wymagałaby usunięcia {0}. Panel nigdy nie usuwa pakietów przy instalacji — to zwykle znaczy, że na serwerze jest inny program, który z tym koliduje (np. inny panel albo inny serwer FTP).": "Stopped: the installation would remove {0}. The panel never removes packages while installing — this usually means another program on the server conflicts with it (e.g. another panel or another FTP server).",
 "Przerwano: razem z {0} apt usunąłby też {1}, bo te programy go potrzebują. Panel nic nie usunął.": "Stopped: together with {0}, apt would also remove {1}, because those programs need it. The panel removed nothing.",
 "Przypisane domeny": "Assigned domains",
-"Przytrzymaj nad folderem, żeby go otworzyć": "Hold over a folder to open it",
+"Przytrzymaj nad folderem, żeby go otworzyć · Esc anuluje": "Hold over a folder to open it · Esc cancels",
 "Przywrócić domyślną treść tego szablonu?": "Restore this template's default text?",
 "Przywrócono domyślny szablon.": "Default template restored.",
 "Przywróć domyślny": "Restore default",
