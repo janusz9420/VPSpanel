@@ -78,6 +78,16 @@ def list_domains(request: Request):
     return {"domains": sorted(allowed_domains(request, domains))}
 
 
+@router.get("/contact")
+def account_contact(request: Request, domain: str = ""):
+    """Where the data of a new SFTP account / database goes by default."""
+    from app import accounts
+    try:
+        return accounts.contact(request, validate_domain(domain) if domain else "")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 HOME_DIR = Path("/home")
 PASSWD_FILE = Path("/etc/passwd")
 LETSENCRYPT_LIVE = Path("/etc/letsencrypt/live")
@@ -459,6 +469,8 @@ class FTPCreate(BaseModel):
     domain: str
     username: str
     password: str
+    send_mail: bool = False
+    mail_to: str = ""  # admin only; a client's data goes to their own address
 
 
 def create_ftp_user(domain: str, username: str, password: str, home_dir: str = "") -> str:
@@ -660,14 +672,20 @@ def create_ftp_account(payload: FTPCreate, request: Request):
     require_own_prefix(request, username)
     if not payload.password or any(c in payload.password for c in ":\r\n"):
         raise HTTPException(status_code=400, detail="Hasło nie może być puste ani zawierać ':' lub nowych linii")
+    from app import accounts, sftp, sshaccess
+    to = accounts.recipient(request, domain, payload.mail_to) if payload.send_mail else ""
     try:
         home_dir = create_ftp_user(domain, username, payload.password)
     except FileExistsError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
-    from app import sftp
-    return {"status": "created", "username": username, "domain": domain, "home": home_dir, "sftp": sftp.enabled(username)}
+    out = {"status": "created", "username": username, "domain": domain, "home": home_dir, "sftp": sftp.enabled(username),
+           "host": domain, "port": sshaccess.public_port()}
+    if to:
+        out.update(accounts.send(request, "account_sftp", to, {
+            "domena": domain, "ftp_serwer": domain, "ftp_port": str(out["port"]), "ftp_login": username, "ftp_haslo": payload.password}))
+    return out
 
 
 @router.post("/nodejs/install")

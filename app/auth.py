@@ -29,6 +29,8 @@ _failures: dict = {}
 
 PUBLIC = {("GET", "/login"), ("POST", "/api/auth/login"), ("GET", "/static/i18n.js"), ("GET", "/static/i18n-en.js")}
 
+MAX_CLIENT_BODY = 513 * 1024 * 1024  # a 512 MB file plus the form around it
+
 # What a non-admin ("user") account may call at all. Routers additionally
 # check that the domain in the request is assigned to that user.
 USER_ALLOWED = [
@@ -39,6 +41,7 @@ USER_ALLOWED = [
     ("POST", r"/api/auth/password"),
     ("POST", r"/api/auth/lang"),
     ("GET", r"/api/domains"),
+    ("GET", r"/api/domains/contact"),
     ("POST", r"/api/domains/ssl"),
     ("DELETE", r"/api/domains/ssl/[^/]+"),
     ("POST", r"/api/domains/ftp"),
@@ -52,6 +55,8 @@ USER_ALLOWED = [
     ("GET", r"/api/sites/[^/]+"),
     ("POST", r"/api/sites/[^/]+/install"),
     ("POST", r"/api/sites/[^/]+/remove-app"),
+    ("GET", r"/api/sites/[^/]+/files(/read|/download)?"),
+    ("POST", r"/api/sites/[^/]+/files/(write|create|rename|move|delete|upload|download-zip)"),
     ("GET", r"/api/appstore/adminer"),
     ("POST", r"/api/sites/[^/]+/usage/refresh"),
     ("GET", r"/api/dns/[^/]+"),
@@ -158,6 +163,15 @@ class SessionAuthMiddleware(BaseHTTPMiddleware):
 
         if user["role"] != "admin" and not _user_may_call(method, path):
             return JSONResponse({"detail": "Brak uprawnień (tylko administrator)"}, status_code=403)
+
+        # An upload is written to the disk before its handler runs, so a client's is capped here.
+        if user["role"] != "admin" and method == "POST":
+            size = request.headers.get("content-length", "")
+            if not size.isdigit():
+                if request.headers.get("transfer-encoding"):
+                    return JSONResponse({"detail": "Brak rozmiaru żądania"}, status_code=411)
+            elif int(size) > MAX_CLIENT_BODY:
+                return JSONResponse({"detail": "Plik większy niż 512 MB — wgraj go przez SFTP"}, status_code=413)
 
         request.state.user = user
         return await call_next(request)

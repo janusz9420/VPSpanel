@@ -293,6 +293,12 @@ class _Pipe:
         return out
 
 
+def zip_time(mtime: float) -> tuple:
+    """ZIP cannot hold dates outside 1980-2107 (some packages ship files dated 1970)."""
+    t = datetime.fromtimestamp(mtime).timetuple()[:6]
+    return min(max(t, (1980, 1, 1, 0, 0, 0)), (2107, 12, 31, 23, 59, 58))
+
+
 def _zip_items(paths: List[Path]) -> Iterator[bytes]:
     """Stream a ZIP of files and folders (no temporary file; symlinks are skipped)."""
     pipe = _Pipe()
@@ -314,7 +320,7 @@ def _zip_items(paths: List[Path]) -> Iterator[bytes]:
                     continue
                 try:
                     st = f.stat()
-                    info = zipfile.ZipInfo(f.relative_to(base).as_posix(), datetime.fromtimestamp(st.st_mtime).timetuple()[:6])
+                    info = zipfile.ZipInfo(f.relative_to(base).as_posix(), zip_time(st.st_mtime))
                     info.compress_type = zipfile.ZIP_DEFLATED
                     info.external_attr = (st.st_mode & 0xFFFF) << 16
                     with open(f, "rb") as src, zf.open(info, "w", force_zip64=True) as dst:

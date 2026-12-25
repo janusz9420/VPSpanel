@@ -58,6 +58,21 @@ class DatabaseCreate(BaseModel):
     username: str
     password: str
     domain: str = ""  # the site it belongs to ("" = none): deleted together with the site
+    send_mail: bool = False
+    mail_to: str = ""  # admin only; a client's data goes to their own address
+
+
+ENGINE_LABELS = {"mysql": "MySQL", "mariadb": "MariaDB", "postgresql": "PostgreSQL", "redis": "Redis",
+                 "mongodb": "MongoDB", "supabase": "Supabase (Postgres)"}
+ENGINE_PORTS = {"mysql": 3306, "mariadb": 3306, "postgresql": 5432, "redis": 6379, "mongodb": 27017}
+
+
+def _address(engine: str) -> tuple:
+    """(host, port) an application on this server connects to."""
+    if engine == "supabase":
+        from app import supabase
+        return "127.0.0.1", supabase.ports().get("POSTGRES_PORT", 5432)
+    return ("127.0.0.1" if engine in ("redis", "mongodb") else "localhost"), ENGINE_PORTS.get(engine, 0)
 
 
 @router.get("/engines")
@@ -125,6 +140,10 @@ def create_database(payload: DatabaseCreate, request: Request = None):
 
     if not payload.password or any(c in payload.password for c in "\r\n\x00"):
         raise HTTPException(status_code=400, detail="Password must not be empty or contain newlines")
+    to = ""
+    if payload.send_mail and request is not None:
+        from app import accounts
+        to = accounts.recipient(request, site, payload.mail_to)
     password = payload.password.replace("'", "''")
     # MySQL/MariaDB and JS treat backslash as an escape character too.
     mysql_password = payload.password.replace("\\", "\\\\").replace("'", "\\'")
@@ -175,6 +194,12 @@ def create_database(payload: DatabaseCreate, request: Request = None):
     out = {"status": "created", "engine": engine, "database": db_name, "user": username, "domain": site}
     if engine == "redis":
         out["note"] = f"Konto Redis widzi tylko klucze zaczynające się od „{username}:”."
+    out["host"], out["port"] = _address(engine)
+    if to:
+        out.update(accounts.send(request, "account_db", to, {
+            "domena": site or "—", "baza_silnik": ENGINE_LABELS.get(engine, engine), "baza_serwer": out["host"],
+            "baza_port": str(out["port"]), "baza_nazwa": "—" if engine == "redis" else db_name,
+            "baza_uzytkownik": username, "baza_haslo": payload.password}))
     return out
 
 

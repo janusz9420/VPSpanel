@@ -83,6 +83,48 @@ Pozdrawiamy""",
             "ftp_klucz": "plik mojsklep_ftp_mojsklep-pl_ed25519 w załączniku", "ftp_klucz_jak": KEY_HOWTO, "limit_dysku": "5 GB", "limit_bazy": "1 GB",
         },
     },
+    "account_sftp": {
+        "label": "Dane nowego konta SFTP",
+        "subject": "{{domena}}: dane konta SFTP",
+        "body": """Dzień dobry,
+
+utworzono konto SFTP do plików strony {{domena}}.
+
+KONTO SFTP
+Serwer: {{ftp_serwer}}
+Port: {{ftp_port}}
+Protokół: SFTP (np. w FileZilli)
+Login: {{ftp_login}}
+Hasło: {{ftp_haslo}}
+
+Pozdrawiamy""",
+        "placeholders": {"domena": "Nazwa domeny", "ftp_serwer": "Serwer SFTP", "ftp_port": "Port SFTP",
+                         "ftp_login": "Login SFTP", "ftp_haslo": "Hasło SFTP"},
+        "sample": {"domena": "mojsklep.pl", "ftp_serwer": "mojsklep.pl", "ftp_port": "22",
+                   "ftp_login": "mojsklep_sftp_k7m2", "ftp_haslo": "Qm5Tz8Lp2Vc6Hx9R"},
+    },
+    "account_db": {
+        "label": "Dane nowej bazy danych",
+        "subject": "Dane nowej bazy danych: {{baza_nazwa}}",
+        "body": """Dzień dobry,
+
+utworzono nową bazę danych. Poniżej są dane do połączenia ze strony lub aplikacji.
+
+BAZA DANYCH
+Strona: {{domena}}
+Silnik: {{baza_silnik}}
+Serwer: {{baza_serwer}}
+Port: {{baza_port}}
+Nazwa bazy: {{baza_nazwa}}
+Użytkownik: {{baza_uzytkownik}}
+Hasło: {{baza_haslo}}
+
+Pozdrawiamy""",
+        "placeholders": {"domena": "Nazwa domeny", "baza_silnik": "Silnik bazy", "baza_serwer": "Serwer bazy", "baza_port": "Port bazy",
+                         "baza_nazwa": "Nazwa bazy", "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy"},
+        "sample": {"domena": "mojsklep.pl", "baza_silnik": "MySQL", "baza_serwer": "localhost", "baza_port": "3306",
+                   "baza_nazwa": "mojsklep_db_k7m2", "baza_uzytkownik": "mojsklep_db_k7m2", "baza_haslo": "a8Fh2kLq9Zx4Wp7N"},
+    },
     "limit_warning": {
         "label": "Ostrzeżenie: kończy się miejsce",
         "subject": "{{domena}}: wykorzystano {{procent}}% miejsca ({{rodzaj}})",

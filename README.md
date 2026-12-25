@@ -39,7 +39,7 @@ In **Użytkownicy** (Users) an administrator can:
 - see who has which access and when and from where they last logged in,
 - browse the **login history** (successful and failed attempts, IP, browser).
 
-A user sees only their own domains: SSL, DNS, mail, SFTP, disk usage, app installation, Adminer. They can create databases and SFTP accounts whose names start with `theirlogin_`.
+A user sees only their own domains: SSL, DNS, mail, files, SFTP, disk usage, app installation, Adminer. They can create databases and SFTP accounts whose names start with `theirlogin_`.
 
 A password set by an administrator must be **changed at first login**. After 10 failed login attempts the IP address is blocked for 5 minutes.
 
@@ -73,6 +73,8 @@ Set the sender in the panel to that mailbox's address — the provider refuses o
 ## Uploading files (SFTP)
 Every account in a domain's **Konta SFTP** (SFTP accounts) tab logs in over **SFTP** (port 22, e.g. FileZilla with the SFTP protocol) and sees only its site's folder — not other sites or the rest of the server. Password login works only for these accounts; root and administrators keep using SSH as before. Plain FTP (port 21) works only if you install the FTP server in the installer.
 
+**Generated accounts:** in the new SFTP account and new database forms, the "Generate login and password" button fills in the details. Once created, the panel shows them in a window with copy buttons and can e-mail them: an administrator picks the address (the site owner's by default), a client can only send them to their own account's address. The password is not stored in the panel, so it cannot be viewed after the window is closed. The message can be edited in the mail templates in Settings.
+
 ## Deleting a domain
 **Usuń** (Delete) next to a domain (after confirming and typing the domain name) removes everything tied to it: the site files with its system user, the app with its container and data, the database, SFTP accounts, the SSL certificate, `@domain` mailboxes and the DNS zone on the server. Backups and the client's panel account stay. The panel deletes only folders named after the domain, never system folders.
 
@@ -96,6 +98,8 @@ Docker is installed once for the whole server; container apps such as n8n are at
 
 ## File manager
 The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in.
+
+**Files of one site** (Sites and Domains → site → **Files**): the same manager for the client, locked to their site's folder — upload, edit, move, delete and download as a ZIP. Symbolic links are not opened, so they cannot lead outside the site. The site's space limit applies.
 
 **Selecting several files:** checkboxes next to files and folders (and "select all") show a bar of actions: **Download as ZIP** (the archive is packed on the fly, no temporary file on the server; symbolic links are skipped), **Move to…** (pick the target folder; files already there are not overwritten and a folder never goes into itself) and **Delete selected**. System folders and the panel's files are protected just as for single files.
 

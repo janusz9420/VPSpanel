@@ -207,6 +207,7 @@
           <button onclick="switchDomainTab('db', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Bazy danych</button>
           <button onclick="switchDomainTab('dns', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Strefa DNS</button>
           <button onclick="switchDomainTab('email', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Poczta e-mail</button>
+          <button onclick="switchDomainTab('files', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Pliki</button>
           <button onclick="switchDomainTab('ftp', this)" class="dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm">Konta SFTP</button>
         </div>
 
@@ -268,6 +269,9 @@
           </div>
           <div id="domainMailList" class="p-6 text-sm text-zinc-400">Brak skrzynek. Kliknij „+ Utwórz skrzynkę”.</div>
         </div>
+
+        <!-- Files of this site: the file manager (#filesPanel) is moved here when the tab is open -->
+        <div id="dtab-files" class="dtab-view hidden"></div>
 
         <!-- FTP -->
         <div id="dtab-ftp" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
@@ -340,7 +344,8 @@
       </div>
 
       <!-- VIEW: Files -->
-      <div id="view-files" class="main-view hidden space-y-4">
+      <div id="view-files" class="main-view hidden">
+        <div id="filesPanel" class="space-y-4">
         <div class="flex flex-wrap gap-2">
           <button onclick="goParentDir()" class="px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">↑ W górę</button>
           <input id="filePathInput" type="text" value="/var/www" onkeydown="if(event.key==='Enter') loadFiles()" class="flex-1 min-w-[200px] px-3.5 py-2 rounded-lg bg-[#111113] border border-zinc-800 text-sm text-white font-mono" />
@@ -378,7 +383,9 @@
             <tbody id="filesList" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
-        <p class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć. Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
+        <p id="filesHintAdmin" class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć. Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
+        <p id="filesHintSite" class="hidden text-[11px] text-zinc-500">To pliki tej strony („/” to jej główny folder). Kliknij plik, żeby go edytować (tekst do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć.</p>
+        </div>
       </div>
 
       <!-- VIEW: Backups -->
@@ -1065,6 +1072,67 @@
       document.getElementById('appModal').classList.add('hidden');
       const box = document.getElementById('modalBox'); box.classList.remove('max-w-2xl'); box.classList.add('max-w-md');
       clearTimeout(wizPoll);
+      if (document.getElementById('credsBox')) document.getElementById('modalBody').innerHTML = '';  // no password left in the page
+    }
+
+    // ---------- a new SFTP account / database: generated data, shown once and e-mailed ----------
+    function randomText(alphabet, n) {
+      const out = [], max = 256 - 256 % alphabet.length;
+      while (out.length < n) for (const b of crypto.getRandomValues(new Uint8Array(n))) if (b < max && out.length < n) out.push(alphabet[b % alphabet.length]);
+      return out.join('');
+    }
+    function genCreds(kind) {
+      const site = kind === 'db' ? document.getElementById('dbDomain').value : activeDomain;
+      let base = namePrefix() || (site || kind).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 16).replace(/_+$/, '') + '_';
+      if (/^[0-9]/.test(base) && !namePrefix()) base = 's' + base;  // system and Postgres names cannot start with a digit
+      const tail = `${kind === 'db' ? 'db' : 'sftp'}_${randomText('abcdefghjkmnpqrstuvwxyz23456789', 4)}`;
+      const name = base + tail.slice(-Math.max(32 - base.length, 4));
+      (kind === 'db' ? ['dbName', 'dbUser'] : ['ftpUser']).forEach(id => { document.getElementById(id).value = name; });
+      const pass = document.getElementById(kind + 'Pass');
+      pass.value = randomText('ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', 20);
+      pass.type = 'text';
+      pass.nextElementSibling.textContent = 'Ukryj';
+    }
+    function togglePassInput(id, btn) {
+      const el = document.getElementById(id), show = el.type === 'password';
+      el.type = show ? 'text' : 'password';
+      btn.textContent = show ? 'Ukryj' : 'Pokaż';
+    }
+    async function loadCredContact(domain) {
+      try {
+        const res = await fetch(`/api/domains/contact?domain=${encodeURIComponent(domain || '')}`), d = await readJson(res);
+        const box = document.getElementById('credMail'), to = document.getElementById('credMailTo');
+        if (!res.ok || !box) return;
+        to.value = d.mail_to || '';
+        to.readOnly = !d.can_change;
+        box.checked = !!d.mail_to;
+        box.disabled = !d.mail_to && !d.can_change;
+        if (box.disabled) to.placeholder = 'Twoje konto w panelu nie ma adresu e-mail';
+      } catch (_) {}
+    }
+    function credMailBody() {
+      return { send_mail: document.getElementById('credMail').checked, mail_to: document.getElementById('credMailTo').value.trim() };
+    }
+    let credsText = '';
+    function showCreds(title, rows, d) {
+      rows = rows.filter(r => r[1] !== '' && r[1] != null);
+      credsText = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+      const mail = d.mail_sent ? `<div class="text-xs text-emerald-400">✓ Wysłano na ${escapeHtml(d.mail_to)}</div>`
+        : d.mail_error ? `<div class="text-xs text-red-400 whitespace-pre-wrap">Konto działa, ale e-mail nie został wysłany. ${escapeHtml(d.mail_error)}</div>` : '';
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = `<div id="credsBox" class="space-y-3">
+          <div class="rounded-lg border border-zinc-800 divide-y divide-zinc-800">${rows.map(([k, v]) => `
+            <div class="flex justify-between items-center gap-3 px-4 py-2"><span class="text-xs text-zinc-400">${escapeHtml(k)}</span>
+              <span class="flex items-center gap-2 min-w-0"><span translate="no" class="font-mono text-xs text-white break-all">${escapeHtml(String(v))}</span>
+              <button onclick="copyCred(${jsArg(v)})" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span></div>`).join('')}</div>
+          ${mail}${d.note ? `<div class="text-xs text-zinc-400">${escapeHtml(d.note)}</div>` : ''}
+          <div class="text-xs text-amber-400">Zapisz hasło teraz — panel go nie przechowuje i po zamknięciu okna już go nie pokaże.</div>
+          <div class="flex gap-2"><button onclick="copyCred(credsText)" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Kopiuj wszystko</button>
+          <button onclick="credsText = ''; closeModal()" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm text-white">Zamknij</button></div></div>`;
+    }
+    async function copyCred(text) {
+      try { await navigator.clipboard.writeText(text); showAlert('Skopiowano'); }
+      catch (_) { showAlert('Przeglądarka nie pozwoliła skopiować — zaznacz tekst ręcznie', true); }
     }
     function wideModal() { const box = document.getElementById('modalBox'); box.classList.remove('max-w-md'); box.classList.add('max-w-2xl'); }
 
@@ -1089,14 +1157,18 @@
                 <select id="dbEngine" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
                   <option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="postgresql">PostgreSQL</option><option value="redis">Redis</option><option value="mongodb">MongoDB</option><option value="supabase">Supabase</option>
                 </select>
+                <button type="button" onclick="genCreds('db')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Wygeneruj login i hasło</button>
                 <input id="dbName" type="text" placeholder="Nazwa bazy" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <input id="dbUser" type="text" placeholder="Użytkownik" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <input id="dbPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <div class="flex gap-2"><input id="dbPass" type="password" autocomplete="new-password" placeholder="Hasło" required class="flex-1 min-w-0 px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                  <button type="button" onclick="togglePassInput('dbPass', this)" class="px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Pokaż</button></div>
                 <label class="block text-xs text-zinc-400">Strona, do której należy baza <span class="text-zinc-500">(usunięcie strony usunie też bazę)</span>
-                  <select id="dbDomain" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <select id="dbDomain" onchange="loadCredContact(this.value)" class="mt-1 w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
                     <option value="">— żadna (zostaje po usunięciu stron) —</option>
                     ${knownDomains.map(d => `<option value="${escapeHtml(d)}" ${d === activeDomain ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
                   </select></label>
+                <label class="flex items-center gap-2 text-xs text-zinc-300"><input id="credMail" type="checkbox" class="accent-emerald-500" /> Wyślij dane e-mailem na:</label>
+                <input id="credMailTo" type="email" placeholder="adres e-mail" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz bazę</button>
               </form>`
         },
@@ -1130,8 +1202,12 @@
         ftp: {
           t: `Nowe konto SFTP (${activeDomain})`,
           h: `<form onsubmit="createFTP(event)" class="space-y-3">
+                <button type="button" onclick="genCreds('ftp')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Wygeneruj login i hasło</button>
                 <input id="ftpUser" type="text" placeholder="Login" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
-                <input id="ftpPass" type="password" placeholder="Hasło" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                <div class="flex gap-2"><input id="ftpPass" type="password" autocomplete="new-password" placeholder="Hasło" required class="flex-1 min-w-0 px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+                  <button type="button" onclick="togglePassInput('ftpPass', this)" class="px-3 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs text-white">Pokaż</button></div>
+                <label class="flex items-center gap-2 text-xs text-zinc-300"><input id="credMail" type="checkbox" class="accent-emerald-500" /> Wyślij dane e-mailem na:</label>
+                <input id="credMailTo" type="email" placeholder="adres e-mail" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
                 <button type="submit" class="w-full py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white">Utwórz konto SFTP</button>
               </form>`
         },
@@ -1173,6 +1249,8 @@
       title.textContent = forms[type].t;
       body.innerHTML = forms[type].h;
       modal.classList.remove('hidden');
+      if (type === 'ftp') loadCredContact(activeDomain);
+      if (type === 'db') loadCredContact(document.getElementById('dbDomain').value);
       if (type === 'db' && !knownDomains.length) {  // opened before the site list was loaded
         fetch('/api/domains').then(r => r.json()).then(d => {
           knownDomains = d.domains || [];
@@ -1201,7 +1279,7 @@
       if (view === 'overview') { loadSummary(); loadOsTile(); }
       if (view === 'databases') { loadEnginesTable(); loadAdminerLink(); loadMongoSecurity(); loadSupabase(); }
       if (view === 'containers') loadContainers();
-      if (view === 'files') loadFiles();
+      if (view === 'files') mountFiles(null);
       if (view === 'logs') { const t = currentLogTab; switchLogTab(t, document.querySelector(`.ltab-btn[onclick*="'${t}'"]`)); }
       if (view !== 'logs') stopLogAuto();
       if (view === 'services') loadServicesTable();
@@ -1732,6 +1810,7 @@
       document.getElementById(`dtab-${tab}`).classList.remove('hidden');
       document.querySelectorAll('.dtab-btn').forEach(b => b.className = 'dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm');
       btn.className = 'dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
+      if (tab === 'files') mountFiles(activeDomain);
     }
 
     function setRing(id, pct) {
@@ -2006,16 +2085,19 @@
 
     async function createDatabase(e) {
       e.preventDefault();
+      const password = document.getElementById('dbPass').value;
       try {
         const data = await api('/api/databases/create', {
           engine: document.getElementById('dbEngine').value,
           db_name: document.getElementById('dbName').value,
           username: document.getElementById('dbUser').value,
-          password: document.getElementById('dbPass').value,
+          password,
           domain: document.getElementById('dbDomain').value,
+          ...credMailBody(),
         });
-        closeModal();
-        showAlert(`Utworzono bazę ${data.database}`);
+        const redis = data.engine === 'redis';
+        showCreds('Baza utworzona', [['Serwer', data.host], ['Port', data.port], ['Nazwa bazy', redis ? '' : data.database],
+          ['Użytkownik', data.user], ['Hasło', password]], data);
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -2342,15 +2424,15 @@
 
     async function createFTP(e) {
       e.preventDefault();
+      const password = document.getElementById('ftpPass').value;
       try {
         const data = await api('/api/domains/ftp', {
           domain: activeDomain,
           username: document.getElementById('ftpUser').value.trim(),
-          password: document.getElementById('ftpPass').value,
+          password, ...credMailBody(),
         });
-        closeModal();
+        showCreds('Konto SFTP utworzone', [['Serwer', data.host], ['Port', data.port], ['Login', data.username], ['Hasło', password]], data);
         if (data.sftp === false) showAlert(`Utworzono konto ${data.username}, ale SFTP się nie włączyło — kliknij „Włącz SFTP”, żeby zobaczyć powód`, true);
-        else showAlert(`Utworzono konto SFTP ${data.username}`);
         loadDomainFtp();
       } catch (err) { showAlert(err.message, true); }
     }
@@ -3106,6 +3188,22 @@
       } catch (err) { showAlert(err.message, true); }
     }
 
+    // The same file manager serves the whole server (admin) and one site (its client): only the
+    // address of the calls and the place in the page change.
+    let filesApi = '/api/files', filesAdminPath = '/var/www';
+    function mountFiles(domain) {
+      const input = document.getElementById('filePathInput'), next = domain ? `/api/sites/${encodeURIComponent(domain)}/files` : '/api/files';
+      if (filesApi === '/api/files') filesAdminPath = input.value;
+      if (next !== filesApi) {
+        filesApi = next;
+        input.value = domain ? '/' : filesAdminPath;
+        document.getElementById('filesList').innerHTML = '';
+      }
+      document.getElementById(domain ? 'dtab-files' : 'view-files').appendChild(document.getElementById('filesPanel'));
+      document.getElementById('filesHintAdmin').classList.toggle('hidden', !!domain);
+      document.getElementById('filesHintSite').classList.toggle('hidden', !domain);
+      loadFiles();
+    }
     function filesDir() { return document.getElementById('filePathInput').value.trim().replace(/\/+$/, '') || '/'; }
     function joinPath(dir, name) { return (dir === '/' ? '' : dir) + '/' + name; }
 
@@ -3123,7 +3221,7 @@
 
     async function editFileModal(path) {
       try {
-        const res = await fetch(`/api/files/read?path=${encodeURIComponent(path)}`);
+        const res = await fetch(`${filesApi}/read?path=${encodeURIComponent(path)}`);
         const data = await readJson(res);
         if (!res.ok) throw new Error(errText(data, 'Błąd odczytu'));
         wideModal();
@@ -3134,7 +3232,7 @@
             <textarea id="fileEditContent" rows="20" spellcheck="false" onkeydown="if(event.key==='Tab'){event.preventDefault();this.setRangeText('    ',this.selectionStart,this.selectionEnd,'end')} if((event.ctrlKey||event.metaKey)&&event.key==='s'){event.preventDefault();this.form.requestSubmit()}" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-xs font-mono text-white leading-relaxed"></textarea>
             <div class="flex gap-2">
               <button type="submit" class="flex-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Zapisz plik <span class="text-emerald-200/70 text-xs">(Ctrl+S)</span></button>
-              <a href="/api/files/download?path=${encodeURIComponent(path)}" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-white">Pobierz</a>
+              <a href="${filesApi}/download?path=${encodeURIComponent(path)}" class="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm text-white">Pobierz</a>
             </div>
           </form>`;
         document.getElementById('fileEditContent').value = data.content;
@@ -3145,7 +3243,7 @@
     async function saveFileEdit(e, path) {
       e.preventDefault();
       try {
-        await api('/api/files/write', { path, content: document.getElementById('fileEditContent').value });
+        await api(`${filesApi}/write`, { path, content: document.getElementById('fileEditContent').value });
         closeModal();
         showAlert(`Zapisano ${path}`);
         loadFiles();
@@ -3156,7 +3254,7 @@
       const name = prompt(isDir ? 'Nazwa nowego folderu:' : 'Nazwa nowego pliku (np. index.php):');
       if (!name) return;
       try {
-        const d = await api('/api/files/create', { path: filesDir(), name, is_dir: isDir });
+        const d = await api(`${filesApi}/create`, { path: filesDir(), name, is_dir: isDir });
         showAlert(isDir ? `Utworzono folder ${name}` : `Utworzono plik ${name}`);
         await loadFiles();
         if (!isDir) editFileModal(d.path);
@@ -3167,7 +3265,7 @@
       const newName = prompt(`Nowa nazwa dla „${name}”:`, name);
       if (!newName || newName === name) return;
       try {
-        await api('/api/files/rename', { path, new_name: newName });
+        await api(`${filesApi}/rename`, { path, new_name: newName });
         showAlert(`Zmieniono nazwę na ${newName}`);
         loadFiles();
       } catch (err) { showAlert(err.message, true); }
@@ -3176,7 +3274,7 @@
     async function fileDelete(path, isDir) {
       if (!confirm(isDir ? `Usunąć folder ${path} RAZEM Z CAŁĄ ZAWARTOŚCIĄ?\n\nTego nie da się cofnąć.` : `Usunąć plik ${path}?\n\nTego nie da się cofnąć.`)) return;
       try {
-        await api('/api/files/delete', { path });
+        await api(`${filesApi}/delete`, { path });
         showAlert(`Usunięto ${path}`);
         loadFiles();
       } catch (err) { showAlert(err.message, true); }
@@ -3189,7 +3287,7 @@
         const send = async overwrite => {
           const fd = new FormData();
           fd.append('path', filesDir()); fd.append('file', f); fd.append('overwrite', overwrite ? 'true' : 'false');
-          const res = await fetch('/api/files/upload', { method: 'POST', body: fd });
+          const res = await fetch(`${filesApi}/upload`, { method: 'POST', body: fd });
           return [res, await readJson(res)];
         };
         try {
@@ -3224,6 +3322,7 @@
     function filesDownloadZip() {
       if (!fileSel.size) return;
       const form = document.getElementById('fileZipForm');
+      form.action = `${filesApi}/download-zip`;
       form.paths.value = JSON.stringify([...fileSel]);
       form.submit();  // a plain form: the browser saves the ZIP while the server builds it
       showAlert('Pakowanie i pobieranie ZIP — przy dużych folderach chwilę potrwa.');
@@ -3233,7 +3332,7 @@
       if (!list.length || !confirm(`Usunąć ${list.length} zaznaczonych plików/folderów (razem z zawartością folderów)?\n\n${list.slice(0, 15).join('\n')}${list.length > 15 ? '\n…' : ''}\n\nTego nie da się cofnąć.`)) return;
       const errs = [];
       for (const path of list) {
-        try { await api('/api/files/delete', { path }); } catch (err) { errs.push(`${path}: ${err.message}`); }
+        try { await api(`${filesApi}/delete`, { path }); } catch (err) { errs.push(`${path}: ${err.message}`); }
       }
       showAlert(errs.length ? `Nie usunięto ${errs.length}: ${errs.join('; ')}` : `Usunięto: ${list.length}.`, !!errs.length);
       loadFiles();
@@ -3247,7 +3346,7 @@
       document.getElementById('fileMoveDest').value = moveDir;
       const box = document.getElementById('fileMoveDirs');
       try {
-        const res = await fetch(`/api/files?path=${encodeURIComponent(moveDir)}`); const d = await readJson(res);
+        const res = await fetch(`${filesApi}?path=${encodeURIComponent(moveDir)}`); const d = await readJson(res);
         if (!res.ok) { box.innerHTML = `<span class="text-red-400">${escapeHtml(errText(d, 'Błąd'))}</span>`; return; }
         moveDir = d.path; document.getElementById('fileMoveDest').value = moveDir;
         const dirs = d.entries.filter(e => e.is_dir && !fileSel.has(e.path));
@@ -3259,7 +3358,7 @@
       const dest = document.getElementById('fileMoveDest').value.trim(), list = [...fileSel];
       if (!dest || !list.length) return;
       try {
-        const d = await api('/api/files/move', { paths: list, dest });
+        const d = await api(`${filesApi}/move`, { paths: list, dest });
         const msg = `Przeniesiono: ${d.moved.length}` + (d.failed.length ? ` · nie przeniesiono ${d.failed.length}: ` + d.failed.map(f => `${f.path.split('/').pop()} (${f.error})`).join('; ') : '');
         showAlert(msg, d.failed.length > 0);
       } catch (err) { showAlert(err.message, true); }
@@ -3274,8 +3373,9 @@
       crumbs.innerHTML = `<button onclick="openDir('/')" class="hover:text-white">/</button>` + parts.map((p, i) =>
         `<button onclick="openDir(${jsArg('/' + parts.slice(0, i + 1).join('/'))})" class="hover:text-white">${escapeHtml(p)}</button>`).join('<span class="text-zinc-600">/</span>');
       try {
-        const res = await fetch(`/api/files?path=${encodeURIComponent(path)}`);
+        const from = filesApi, res = await fetch(`${from}?path=${encodeURIComponent(path)}`);
         const data = await readJson(res);
+        if (from !== filesApi || path !== filesDir()) return;  // another site or folder was opened meanwhile
         fileSel.clear(); fileEntries = data.entries || []; filesSelUpdate();
         if (!res.ok) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-4 text-zinc-400">${escapeHtml(errText(data, 'Błąd'))}</td></tr>`; return; }
         if (!data.entries.length) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-zinc-500">Folder jest pusty.</td></tr>`; return; }
@@ -3288,7 +3388,7 @@
             <td class="px-3 py-2 text-xs text-zinc-400">${escapeHtml(f.modified || '')}</td>
             <td class="px-3 py-2 text-xs text-zinc-500 font-mono">${escapeHtml(f.mode || '')} ${escapeHtml(f.owner || '')}</td>
             <td class="px-5 py-2 text-right space-x-1">
-              ${f.is_dir ? '' : `<a href="/api/files/download?path=${encodeURIComponent(f.path)}" class="${btn}">Pobierz</a>`}
+              ${f.is_dir ? '' : `<a href="${filesApi}/download?path=${encodeURIComponent(f.path)}" class="${btn}">Pobierz</a>`}
               ${f.protected ? '<span class="text-[11px] text-zinc-600">chroniony</span>' : `<button onclick="fileRename(${jsArg(f.path)}, ${jsArg(f.name)})" class="${btn}">Nazwa</button>
               <button onclick="fileDelete(${jsArg(f.path)}, ${f.is_dir})" class="px-2 py-0.5 rounded bg-red-600/80 hover:bg-red-600 text-[11px] text-white">Usuń</button>`}
             </td>

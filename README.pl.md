@@ -39,7 +39,7 @@ W zakładce **Użytkownicy** administrator może:
 - widzieć, kto ma jaki dostęp, kiedy i skąd ostatnio się logował,
 - przeglądać **historię logowań** (udane i nieudane próby, IP, przeglądarka).
 
-Użytkownik widzi tylko swoje domeny: SSL, DNS, poczta, SFTP, zajętość miejsca, instalacja aplikacji, Adminer. Może tworzyć bazy danych i konta SFTP, których nazwa zaczyna się od `jegologin_`.
+Użytkownik widzi tylko swoje domeny: SSL, DNS, poczta, pliki, SFTP, zajętość miejsca, instalacja aplikacji, Adminer. Może tworzyć bazy danych i konta SFTP, których nazwa zaczyna się od `jegologin_`.
 
 Hasło nadane przez administratora trzeba **zmienić przy pierwszym logowaniu**. Po 10 nieudanych próbach logowania adres IP jest blokowany na 5 minut.
 
@@ -73,6 +73,8 @@ Jako nadawcę w panelu wpisz adres tej skrzynki — dostawca odrzuca innych nada
 ## Wgrywanie plików (SFTP)
 Każde konto z zakładki **Konta SFTP** w domenie loguje się przez **SFTP** (port 22, np. w FileZilli: protokół SFTP) i widzi tylko folder swojej strony — nie widzi innych stron ani reszty serwera. Logowanie hasłem działa tylko dla tych kont; root i administratorzy dalej wchodzą przez SSH tak jak wcześniej. Zwykłe FTP (port 21) działa tylko, jeśli w Instalatorze zainstalujesz serwer FTP.
 
+**Generowanie kont:** w formularzu nowego konta SFTP i nowej bazy przycisk „Wygeneruj login i hasło” wypełnia dane. Po utworzeniu panel pokazuje je w oknie z kopiowaniem i na życzenie wysyła e-mailem: administrator wybiera adres (domyślnie właściciela strony), klient wysyła tylko na adres swojego konta. Hasło nie jest zapisywane w panelu, więc po zamknięciu okna nie da się go podejrzeć. Treść wiadomości zmienisz w szablonach poczty w Ustawieniach.
+
 ## Usuwanie domeny
 **Usuń** przy domenie (po potwierdzeniu i wpisaniu nazwy domeny) kasuje wszystko, co z nią związane: pliki strony z jej użytkownikiem systemowym, aplikację z kontenerem i danymi, bazę danych, konta SFTP, certyfikat SSL, skrzynki pocztowe `@domena` i strefę DNS na serwerze. Kopie zapasowe i konto klienta w panelu zostają. Panel kasuje tylko foldery nazwane od domeny i nigdy folderów systemowych.
 
@@ -96,6 +98,8 @@ Docker instaluje się na całym serwerze (raz), a aplikacje w kontenerach — ja
 
 ## Menedżer plików
 Zakładka **Pliki** (tylko administrator): przeglądanie folderów, edycja plików tekstowych do 2 MB (Ctrl+S zapisuje), tworzenie plików i folderów, zmiana nazwy, usuwanie, wgrywanie (do 512 MB) i pobieranie. Foldery systemowe, pliki panelu i dane baz są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.
+
+**Pliki jednej strony** (Strony i Domeny → strona → **Pliki**): ten sam menedżer dla klienta, zamknięty w folderze jego strony — wgrywanie, edycja, przenoszenie, usuwanie i pobieranie jako ZIP. Dowiązania symboliczne nie są otwierane, więc nie da się przez nie wyjść poza stronę. Obowiązuje limit miejsca strony.
 
 **Zaznaczanie wielu plików:** pola wyboru przy plikach i folderach (oraz „zaznacz wszystko”) pokazują pasek z akcjami: **Pobierz jako ZIP** (archiwum jest pakowane w locie, bez pliku tymczasowego na serwerze; dowiązania symboliczne są pomijane), **Przenieś do…** (wybór folderu docelowego; pliki, które już tam są, nie są nadpisywane, a folder nie trafi do samego siebie) i **Usuń zaznaczone**. Foldery systemowe i pliki panelu są chronione tak jak przy pojedynczych plikach.
 
