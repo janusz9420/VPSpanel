@@ -140,6 +140,14 @@ def site_dir(nginx_available: Path, domain: str, rec: Optional[dict] = None) -> 
     return site_root(nginx_available, domain)
 
 
+def data_dirs(domain: str, rec: Optional[dict]) -> List[str]:
+    """Folders outside the site's own that count towards its space: the app's data, its Supabase."""
+    from app import supabase
+    out = [rec["data_dir"]] if rec and rec.get("data_dir") else []
+    stack = supabase.Stack(domain).dir
+    return out + ([str(stack)] if stack.is_dir() else [])
+
+
 def usage(domain: str, root: Optional[Path], db_names: List[str], extra_dirs: Optional[List[str]] = None) -> dict:
     """Disk usage of a site; cached for 2 minutes because du can be slow.
     The key includes the extra data folders, so a result measured before an app

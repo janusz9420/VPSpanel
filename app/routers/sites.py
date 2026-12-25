@@ -69,7 +69,7 @@ def site_info(domain: str, request: Request):
         "domain": domain,
         "root": str(root) if root else "",
         "php": siteapps.site_is_php(domains.NGINX_AVAILABLE, domain),
-        "usage": siteapps.usage(domain, root, db_names, [rec["data_dir"]] if rec and rec.get("data_dir") else None),
+        "usage": siteapps.usage(domain, root, db_names, siteapps.data_dirs(domain, rec)),
         "app": rec if rec and rec.get("app") else None,
         "site": rec or {},
         "limits": (rec or {}).get("limits") or {},

@@ -245,12 +245,15 @@
         </div>
 
         <!-- DB -->
-        <div id="dtab-db" class="dtab-view hidden bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
+        <div id="dtab-db" class="dtab-view hidden space-y-4">
+         <div class="bg-[#111113] border border-zinc-800 rounded-xl overflow-hidden">
           <div class="px-6 py-4 border-b border-zinc-800 flex justify-between items-center">
             <span class="text-sm font-medium text-white">Bazy danych domeny</span>
             <button onclick="openModal('db')" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium text-white">+ Utwórz bazę</button>
           </div>
-          <div id="domainDbList" class="p-6 text-sm text-zinc-400">Brak utworzonych baz w tej sesji. Kliknij „+ Utwórz bazę”.</div>
+          <div id="domainDbList" class="p-6 text-sm text-zinc-400">Ładowanie...</div>
+         </div>
+         <div id="siteSupabase" class="hidden bg-[#111113] border border-zinc-800 rounded-xl p-6"></div>
         </div>
 
         <!-- DNS -->
@@ -1107,6 +1110,126 @@
       el.type = show ? 'text' : 'password';
       btn.textContent = show ? 'Ukryj' : 'Pokaż';
     }
+    async function loadDbEngines() {  // only what runs on this server can be chosen
+      try {
+        const res = await fetch('/api/databases/available'), d = await readJson(res), sel = document.getElementById('dbEngine');
+        if (!res.ok || !sel) return;
+        sel.innerHTML = d.engines.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}</option>`).join('')
+          || '<option value="">Na serwerze nie ma żadnej bazy — administrator musi ją zainstalować</option>';
+      } catch (_) {}
+    }
+
+    // ---------- databases of a site ----------
+    let siteSupaTimer = null, siteDbs = [];
+    async function loadSiteDbs() {
+      const domain = activeDomain, el = document.getElementById('domainDbList');
+      try {
+        const res = await fetch(`/api/sites/${encodeURIComponent(domain)}/databases`), d = await readJson(res);
+        if (domain !== activeDomain) return;
+        if (!res.ok) { el.textContent = errText(d, 'Błąd'); return; }
+        siteDbs = d.databases;
+        el.innerHTML = siteDbs.length ? `<div class="overflow-x-auto"><table class="w-full text-sm whitespace-nowrap">
+          <thead class="text-[11px] uppercase tracking-wide text-zinc-500"><tr><th class="text-left font-medium pb-2 pr-4">Nazwa bazy</th><th class="text-left font-medium pb-2 pr-4">Silnik</th><th class="text-left font-medium pb-2 pr-4">Użytkownik</th><th class="text-left font-medium pb-2 pr-4">Serwer</th><th></th></tr></thead>
+          <tbody class="divide-y divide-zinc-800">${siteDbs.map((b, i) => `<tr>
+            <td class="py-2 pr-4 font-mono text-xs text-white" translate="no">${escapeHtml(b.name)}</td>
+            <td class="py-2 pr-4 text-xs text-zinc-300">${escapeHtml(b.label)}${b.app ? ` <span class="text-zinc-500">· ${escapeHtml(b.app)}</span>` : ''}</td>
+            <td class="py-2 pr-4 font-mono text-xs text-zinc-300" translate="no">${escapeHtml(b.user)}</td>
+            <td class="py-2 pr-4 font-mono text-xs text-zinc-400" translate="no">${escapeHtml(b.host)}:${escapeHtml(String(b.port))}</td>
+            <td class="py-2 text-right">${b.can_reset ? `<button onclick="resetDbPass(${i})" class="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Nowe hasło</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+          : 'Ta strona nie ma jeszcze żadnej bazy. Kliknij „+ Utwórz bazę”.';
+      } catch (_) { el.textContent = 'Błąd'; }
+    }
+    function resetDbPass(i) {
+      const b = siteDbs[i];
+      document.getElementById('modalTitle').textContent = 'Nowe hasło bazy';
+      document.getElementById('modalBody').innerHTML = `<form onsubmit="resetDbPassDo(event, ${i})" class="space-y-3">
+          <p class="text-sm text-zinc-300">Panel wygeneruje nowe hasło dla <b translate="no">${escapeHtml(b.user)}</b>. Stare od razu przestanie działać, więc wpisz nowe w ustawieniach strony lub aplikacji.</p>
+          <label class="flex items-center gap-2 text-xs text-zinc-300"><input id="credMail" type="checkbox" class="accent-emerald-500" /> Wyślij dane e-mailem na:</label>
+          <input id="credMailTo" type="email" placeholder="adres e-mail" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+          <button class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Wygeneruj nowe hasło</button></form>`;
+      document.getElementById('appModal').classList.remove('hidden');
+      loadCredContact(activeDomain);
+    }
+    async function resetDbPassDo(e, i) {
+      e.preventDefault();
+      const b = siteDbs[i];
+      try {
+        const d = await api(`/api/sites/${encodeURIComponent(activeDomain)}/databases/password`, { engine: b.engine, name: b.name, ...credMailBody() });
+        showCreds('Nowe hasło bazy', [['Serwer', d.host], ['Port', d.port], ['Nazwa bazy', d.engine === 'redis' ? '' : d.database], ['Użytkownik', d.user], ['Hasło', d.password]], d);
+      } catch (err) { showAlert(err.message, true); closeModal(); }
+    }
+
+    const siteSupaUrl = path => `/api/sites/${encodeURIComponent(activeDomain)}/supabase${path || ''}`;
+    async function loadSiteSupabase(showSecrets = false) {
+      const domain = activeDomain, el = document.getElementById('siteSupabase');
+      clearTimeout(siteSupaTimer);
+      let d;
+      try { const res = await fetch(siteSupaUrl(showSecrets ? '?secrets=true' : '')); d = await readJson(res); if (!res.ok || domain !== activeDomain) return; } catch (_) { return; }
+      el.classList.remove('hidden');
+      const job = d.job || {}, btn = 'px-3 py-1.5 rounded-lg text-xs font-medium text-white', gray = `${btn} bg-zinc-800 hover:bg-zinc-700 border border-zinc-700`;
+      const row = (k, v) => `<div class="flex justify-between items-center gap-3 px-4 py-2"><span class="text-xs text-zinc-400">${k}</span><span class="flex items-center gap-2 min-w-0"><span translate="no" class="font-mono text-xs text-white break-all">${escapeHtml(String(v))}</span><button onclick="copyCred(${jsArg(v)})" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white">Kopiuj</button></span></div>`;
+      let body;
+      if (job.state === 'running') {
+        body = `<div class="mt-2 text-xs text-amber-400">⏳ ${escapeHtml(job.step)}</div>
+          <div class="mt-2 font-mono text-[11px] text-zinc-500 max-h-32 overflow-auto">${(job.log || []).map(escapeHtml).join('<br>')}</div>`;
+        siteSupaTimer = setTimeout(() => loadSiteSupabase(), 5000);
+      } else if (!d.installed) {
+        body = `<p class="mt-1.5 text-xs text-zinc-400">Własny Supabase tylko dla tej strony: baza Postgres, logowanie użytkowników, API, pliki i panel Studio. Hasła i klucze wygeneruje panel. Instalacja trwa kilka–kilkanaście minut i potrzebuje ok. 3 GB wolnej pamięci na serwerze.</p>
+          <p class="mt-2 text-xs text-zinc-400">Będzie działać pod adresem <b translate="no" class="font-mono text-white">${escapeHtml(d.host)}</b>. Dodaj w DNS domeny rekord A <b translate="no" class="font-mono text-white">supabase</b> z adresem IP tego serwera.</p>
+          <form onsubmit="siteSupaInstall(event)" class="mt-3 flex flex-wrap items-center gap-2">
+            <label class="flex items-center gap-2 text-xs text-zinc-300"><input id="supaMail" type="checkbox" class="accent-emerald-500" /> Wyślij dane e-mailem na:</label>
+            <input id="supaMailTo" type="email" placeholder="adres e-mail" class="w-60 px-3 py-1.5 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
+            <button class="${btn} bg-emerald-600 hover:bg-emerald-500">Zainstaluj Supabase</button></form>`;
+      } else {
+        const up = (d.running || []).length, sec = d.secrets;
+        body = `<div class="mt-1.5 text-xs ${up ? 'text-emerald-400' : 'text-zinc-400'}">${up ? '● Działa' : '○ Zatrzymany'}</div>
+          ${job.mail_to ? `<div class="mt-1 text-xs ${job.mail_sent ? 'text-emerald-400' : 'text-red-400'}">${job.mail_sent ? `✓ Wysłano na ${escapeHtml(job.mail_to)}` : `Nie udało się wysłać danych na ${escapeHtml(job.mail_to)}`}</div>` : ''}
+          ${d.domain ? '' : `<div class="mt-3 text-xs text-amber-400">Supabase działa, ale adres ${escapeHtml(d.host)} nie jest jeszcze wystawiony. Dodaj w DNS rekord A „supabase” z adresem IP tego serwera i kliknij „Wystaw adres”.
+            <button onclick="siteSupaPublish(this)" class="ml-2 ${btn} bg-emerald-600 hover:bg-emerald-500">Wystaw adres</button></div>`}
+          <div class="mt-3 rounded-lg border border-zinc-800 divide-y divide-zinc-800">
+            ${d.domain ? row('Adres API i Studio', d.api_url) : ''}
+            ${sec ? row('Login do Studio', sec.DASHBOARD_USERNAME) + row('Hasło do Studio', sec.DASHBOARD_PASSWORD) : ''}
+            ${row('Klucz anon (publiczny, do aplikacji w przeglądarce)', d.anon_key)}
+            ${sec ? row('Klucz service_role (tajny, tylko na serwerze)', sec.SERVICE_ROLE_KEY) : ''}
+            ${row('Postgres dla aplikacji na tym serwerze', `127.0.0.1:${d.db_port}`)}${row('Użytkownik bazy', d.db_user)}
+            ${sec ? row('Hasło bazy', sec.POSTGRES_PASSWORD) : ''}
+          </div>
+          ${d.secrets_hidden ? '<div class="mt-2 text-[11px] text-zinc-500">🔒 Hasła widzi tylko klient, do którego należy strona.</div>' : ''}
+          <div class="mt-2 text-[11px] text-zinc-500">Konta zakładane w Twojej aplikacji działają od razu, bez potwierdzania adresu e-mail.</div>
+          <div class="mt-3 flex flex-wrap gap-2">
+            ${d.secrets_hidden ? '' : `<button onclick="loadSiteSupabase(${!sec})" class="${gray}">${sec ? 'Ukryj hasła' : 'Pokaż hasła i klucze'}</button>`}
+            ${d.domain ? `<a href="${escapeHtml(d.api_url)}" target="_blank" rel="noopener" class="${gray}">Otwórz Studio ↗</a>` : ''}
+            <button onclick="siteSupaControl(this, '${up ? 'stop' : 'start'}')" class="${gray}">${up ? 'Zatrzymaj' : 'Uruchom'}</button>
+            <button onclick="siteSupaRemove(this)" class="${btn} bg-red-600/80 hover:bg-red-600">Usuń Supabase</button></div>`;
+      }
+      el.innerHTML = `<h3 class="text-sm font-medium text-white">Supabase dla tej strony</h3>${body}
+        ${job.state === 'error' ? `<div class="mt-2 text-xs text-red-400 whitespace-pre-wrap">${escapeHtml(job.error)}</div>` : ''}
+        ${job.warning && !d.domain ? `<div class="mt-2 text-xs text-red-400 whitespace-pre-wrap">${escapeHtml(job.warning)}</div>` : ''}`;
+      if (document.getElementById('supaMail')) {
+        try {
+          const c = await readJson(await fetch(`/api/domains/contact?domain=${encodeURIComponent(domain)}`)), box = document.getElementById('supaMail'), to = document.getElementById('supaMailTo');
+          if (box && domain === activeDomain) { to.value = c.mail_to || ''; to.readOnly = !c.can_change; box.checked = !!c.mail_to; box.disabled = !c.mail_to && !c.can_change; }
+        } catch (_) {}
+      }
+    }
+    async function siteSupaInstall(e) {
+      e.preventDefault();
+      try { await api(siteSupaUrl('/install'), { send_mail: document.getElementById('supaMail').checked, mail_to: document.getElementById('supaMailTo').value.trim() }); }
+      catch (err) { showAlert(err.message, true); }
+      loadSiteSupabase();
+    }
+    async function siteSupaDo(el, path, body, ok) {
+      el.disabled = true; el.classList.add('opacity-50');
+      try { await api(siteSupaUrl(path), body); showAlert(ok); } catch (err) { showAlert(err.message, true); }
+      loadSiteSupabase();
+    }
+    const siteSupaPublish = el => siteSupaDo(el, '/publish', {}, 'Adres Supabase działa');
+    const siteSupaControl = (el, action) => siteSupaDo(el, '/control', { action }, action === 'start' ? 'Uruchomiono Supabase' : 'Zatrzymano Supabase');
+    function siteSupaRemove(el) {
+      const name = prompt(`Usunąć Supabase strony ${activeDomain} ze WSZYSTKIMI danymi (tabele, konta użytkowników, pliki)? Tego nie da się cofnąć.\n\nWpisz nazwę domeny, żeby potwierdzić:`);
+      if (name) siteSupaDo(el, '/remove', { confirm: name }, 'Usunięto Supabase');
+    }
+
     async function loadCredContact(domain) {
       try {
         const res = await fetch(`/api/domains/contact?domain=${encodeURIComponent(domain || '')}`), d = await readJson(res);
@@ -1163,8 +1286,8 @@
         db: {
           t: 'Utwórz bazę danych',
           h: `<form onsubmit="createDatabase(event)" class="space-y-3">
-                <select id="dbEngine" class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
-                  <option value="mysql">MySQL</option><option value="mariadb">MariaDB</option><option value="postgresql">PostgreSQL</option><option value="redis">Redis</option><option value="mongodb">MongoDB</option><option value="supabase">Supabase</option>
+                <select id="dbEngine" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white">
+                  <option value="">Sprawdzanie silników…</option>
                 </select>
                 <button type="button" onclick="genCreds('db')" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white">Wygeneruj login i hasło</button>
                 <input id="dbName" type="text" placeholder="Nazwa bazy" value="${namePrefix()}" required class="w-full px-3.5 py-2 rounded-lg bg-[#09090b] border border-zinc-700 text-sm text-white" />
@@ -1259,7 +1382,7 @@
       body.innerHTML = forms[type].h;
       modal.classList.remove('hidden');
       if (type === 'ftp') loadCredContact(activeDomain);
-      if (type === 'db') loadCredContact(document.getElementById('dbDomain').value);
+      if (type === 'db') { loadCredContact(document.getElementById('dbDomain').value); loadDbEngines(); }
       if (type === 'db' && !knownDomains.length) {  // opened before the site list was loaded
         fetch('/api/domains').then(r => r.json()).then(d => {
           knownDomains = d.domains || [];
@@ -1820,6 +1943,8 @@
       document.querySelectorAll('.dtab-btn').forEach(b => b.className = 'dtab-btn px-3.5 py-1.5 rounded-lg text-zinc-400 hover:text-white text-sm');
       btn.className = 'dtab-btn px-3.5 py-1.5 rounded-lg bg-zinc-800 text-white text-sm font-medium';
       if (tab === 'files') mountFiles(activeDomain);
+      clearTimeout(siteSupaTimer);
+      if (tab === 'db') { document.getElementById('siteSupabase').classList.add('hidden'); loadSiteDbs(); loadSiteSupabase(); }
     }
 
     function setRing(id, pct) {
@@ -2107,6 +2232,7 @@
         const redis = data.engine === 'redis';
         showCreds('Baza utworzona', [['Serwer', data.host], ['Port', data.port], ['Nazwa bazy', redis ? '' : data.database],
           ['Użytkownik', data.user], ['Hasło', password]], data);
+        if (activeDomain && !document.getElementById('dtab-db').classList.contains('hidden')) loadSiteDbs();
       } catch (err) { showAlert(err.message, true); }
     }
 
@@ -2659,7 +2785,7 @@
             ${d.secrets ? '' : `<button onclick="loadSupabase(true)" class="${btn} bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">Pokaż hasła i klucze</button>`}
             <button onclick="supaControl('${up ? 'stop' : 'start'}')" class="${btn} bg-zinc-800 hover:bg-zinc-700 border border-zinc-700">${up ? 'Zatrzymaj' : 'Uruchom'}</button>
           </div>
-          ${d.domain || d.insecure ? '' : `<div class="mt-3 pt-3 border-t border-zinc-800 text-xs text-zinc-400">Studio jest teraz dostępne tylko z serwera (np. tunelem SSH: <span class="font-mono">ssh -L 8000:127.0.0.1:${escapeHtml(String((d.ports || {}).KONG_HTTP_PORT || 8000))} root@serwer</span>, potem http://localhost:8000). Żeby wejść z przeglądarki, wystaw je pod domeną z SSL:</div>${domainForm('Wystaw pod domeną')}`}`;
+          ${d.domain || d.insecure ? '' : `<div class="mt-3 pt-3 border-t border-zinc-800 text-xs text-zinc-400">Studio jest teraz dostępne tylko z serwera (np. tunelem SSH: <span class="font-mono">ssh -L 8000:127.0.0.1:${escapeHtml(String(d.gateway_port || 8000))} root@serwer</span>, potem http://localhost:8000). Żeby wejść z przeglądarki, wystaw je pod domeną z SSL:</div>${domainForm('Wystaw pod domeną')}`}`;
       }
       el.innerHTML = `<h3 class="text-sm font-semibold text-white">Supabase</h3>${body}
         ${job.state === 'error' ? `<div class="mt-2 text-xs text-red-400">${escapeHtml(job.error)}</div>` : ''}`;

@@ -125,6 +125,39 @@ Pozdrawiamy""",
         "sample": {"domena": "mojsklep.pl", "baza_silnik": "MySQL", "baza_serwer": "localhost", "baza_port": "3306",
                    "baza_nazwa": "mojsklep_db_k7m2", "baza_uzytkownik": "mojsklep_db_k7m2", "baza_haslo": "a8Fh2kLq9Zx4Wp7N"},
     },
+    "account_supabase": {
+        "label": "Dane Supabase dla strony",
+        "subject": "{{domena}}: Supabase jest gotowy",
+        "body": """Dzień dobry,
+
+Supabase dla strony {{domena}} jest zainstalowany.
+
+PANEL STUDIO
+Adres: {{supabase_adres}}
+Login: {{supabase_login}}
+Hasło: {{supabase_haslo}}
+
+DANE DO APLIKACJI
+Adres API: {{supabase_adres}}
+Klucz anon: {{supabase_anon}}
+
+BAZA POSTGRES (tylko dla aplikacji na tym serwerze)
+Serwer: {{baza_serwer}}
+Port: {{baza_port}}
+Nazwa bazy: {{baza_nazwa}}
+Użytkownik: {{baza_uzytkownik}}
+Hasło: {{baza_haslo}}
+
+Tajny klucz service_role jest w panelu, na stronie domeny w zakładce Bazy danych.
+
+Pozdrawiamy""",
+        "placeholders": {"domena": "Nazwa domeny", "supabase_adres": "Adres Supabase", "supabase_login": "Login do Studio",
+                         "supabase_haslo": "Hasło do Studio", "supabase_anon": "Klucz anon", "baza_serwer": "Serwer bazy",
+                         "baza_port": "Port bazy", "baza_nazwa": "Nazwa bazy", "baza_uzytkownik": "Użytkownik bazy", "baza_haslo": "Hasło bazy"},
+        "sample": {"domena": "mojsklep.pl", "supabase_adres": "https://supabase.mojsklep.pl", "supabase_login": "supabase",
+                   "supabase_haslo": "S4f0c2a9b7e1d", "supabase_anon": "eyJhbGciOiJIUzI1NiJ9.przyklad", "baza_serwer": "127.0.0.1",
+                   "baza_port": "55432", "baza_nazwa": "postgres", "baza_uzytkownik": "postgres.mojsklep", "baza_haslo": "a8Fh2kLq9Zx4Wp7N"},
+    },
     "limit_warning": {
         "label": "Ostrzeżenie: kończy się miejsce",
         "subject": "{{domena}}: wykorzystano {{procent}}% miejsca ({{rodzaj}})",

@@ -40,11 +40,15 @@ def recipient(request: Request, domain: str, mail_to: str) -> str:
 
 
 def send(request: Request, template: str, to: str, values: dict) -> dict:
+    return deliver(template, to, values, is_admin(request))
+
+
+def deliver(template: str, to: str, values: dict, admin: bool = False) -> dict:
     """The account already exists, so a failed e-mail is reported, not raised."""
     try:
         subject, body = mailer.render_template(template, values)
         mailer.send([to], subject, body)
         return {"mail_sent": True, "mail_to": to}
     except Exception as e:  # noqa: BLE001
-        why = mailer.describe_error(e) if is_admin(request) else "Nie udało się wysłać e-maila — zapisz dane teraz."
+        why = mailer.describe_error(e) if admin else "Nie udało się wysłać e-maila — zapisz dane teraz."
         return {"mail_sent": False, "mail_to": to, "mail_error": why}

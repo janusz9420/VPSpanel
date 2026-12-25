@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import cmd_error, run_cmd, validate_domain, validate_identifier
-from app.users import CONFIG_DIR, _write_private, require_domain, require_own_prefix
+from app.users import CONFIG_DIR, _write_private, is_admin, require_domain, require_own_prefix
 
 # which site a database belongs to, so deleting the site deletes its databases too
 DB_REGISTRY = CONFIG_DIR / "databases.json"
@@ -84,6 +84,23 @@ def list_engines():
     return {"engines": statuses}
 
 
+def available_engines() -> list:
+    """Engines running on this server, the ones a database can be created in."""
+    def active(engine: str) -> bool:
+        return run_cmd(["systemctl", "is-active", SUPPORTED_ENGINES[engine]["service"]]).ok
+    out = ["mariadb"] if active("mariadb") else ["mysql"] if active("mysql") else []  # "mysql" is an alias of mariadb
+    return out + [e for e in ("postgresql", "redis", "mongodb") if active(e)]
+
+
+@router.get("/available")
+def list_available(request: Request):
+    from app import supabase
+    engines = available_engines()
+    if is_admin(request) and supabase.Stack().installed():
+        engines.append("supabase")
+    return {"engines": [{"id": e, "name": ENGINE_LABELS[e]} for e in engines]}
+
+
 @router.post("/engines/install")
 def install_engine(payload: EngineInstall):
     engine = payload.engine.strip().lower()
@@ -119,6 +136,42 @@ def install_engine(payload: EngineInstall):
     return {"status": "installed", "engine": engine}
 
 
+def _redis_account(username: str, password: str):
+    """Only its own keys and channels ("<user>:..."), no admin or dangerous commands (CONFIG,
+    FLUSHALL, DEBUG, KEYS…): an account must not read other clients' data or write files.
+    The command goes on stdin, so the password is not in the process list."""
+    quoted = '"' + password.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    res = run_cmd(["redis-cli"], input_text=(
+        f"ACL SETUSER {username} reset on >{quoted} ~{username}:* &{username}:* +@all -@admin -@dangerous\n"))
+    if res.ok and "ERR" in res.stdout:
+        return type(res)(False, res.stdout, res.stdout, 1)
+    if res.ok:  # an account made at run time is gone after a restart unless it is written to the config
+        run_cmd(["redis-cli"], input_text="CONFIG REWRITE\n")
+    return res
+
+
+def change_password(db: dict, password: str) -> None:
+    """New password of a database account from the registry. `password` is generated (letters and digits)."""
+    engine, user = db["engine"], validate_identifier(db["user"])
+    if engine in ("mysql", "mariadb"):
+        res = run_cmd(["mysql"], input_text=f"ALTER USER '{user}'@'localhost' IDENTIFIED BY '{password}';")
+    elif engine == "postgresql":
+        res = run_cmd(["sudo", "-u", "postgres", "psql", "-v", "ON_ERROR_STOP=1"],
+                      input_text=f"ALTER USER {user} WITH PASSWORD '{password}';\n")
+    elif engine == "redis":
+        res = _redis_account(user, password)
+    elif engine == "mongodb":
+        from app import mongo
+        res = mongo.run_js(f"db.changeUserPassword('{user}', process.env.NEW_PW)", db=validate_identifier(db["name"]),
+                           extra_env={"NEW_PW": password})
+        if not res.ok:
+            raise HTTPException(status_code=500, detail=mongo.error_text(res, "Zmiana hasła (mongodb)"))
+    else:
+        raise HTTPException(status_code=400, detail="Hasła tej bazy nie można zmienić w panelu")
+    if not res.ok:
+        raise HTTPException(status_code=500, detail=cmd_error(res, "Zmiana hasła bazy"))
+
+
 @router.post("/create")
 def create_database(payload: DatabaseCreate, request: Request = None):
     engine = payload.engine.strip().lower()
@@ -140,6 +193,8 @@ def create_database(payload: DatabaseCreate, request: Request = None):
 
     if not payload.password or any(c in payload.password for c in "\r\n\x00"):
         raise HTTPException(status_code=400, detail="Password must not be empty or contain newlines")
+    if engine == "supabase" and request is not None and not is_admin(request):
+        raise HTTPException(status_code=403, detail="Zainstaluj Supabase dla swojej strony — w zakładce Bazy danych tej strony")
     to = ""
     if payload.send_mail and request is not None:
         from app import accounts
@@ -162,6 +217,8 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         res = run_cmd(psql, input_text=f"CREATE DATABASE {db_name} OWNER {username};\n")
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
+        if res.ok:  # by default every account of the server may connect to every database
+            run_cmd(psql, input_text=f"REVOKE CONNECT ON DATABASE {db_name} FROM PUBLIC;\n")
     elif engine == "mongodb":
         from app import mongo
         # the password goes in an environment variable, never on the command line
@@ -176,14 +233,7 @@ def create_database(payload: DatabaseCreate, request: Request = None):
         if not res.ok and not res_user.ok:
             raise HTTPException(status_code=500, detail=cmd_error(res if not res.ok else res_user, "Tworzenie bazy/użytkownika"))
     elif engine == "redis":
-        # Only its own keys and channels ("<user>:..."), no admin or dangerous commands (CONFIG,
-        # FLUSHALL, DEBUG, KEYS…): an account must not read other clients' data or write files.
-        # The command goes on stdin, so the password is not in the process list.
-        quoted = '"' + payload.password.replace("\\", "\\\\").replace('"', '\\"') + '"'
-        res = run_cmd(["redis-cli"], input_text=(
-            f"ACL SETUSER {username} reset on >{quoted} ~{username}:* &{username}:* +@all -@admin -@dangerous\n"))
-        if res.ok and "ERR" in res.stdout:
-            res = type(res)(False, res.stdout, res.stdout, 1)
+        res = _redis_account(username, payload.password)
     else:
         raise HTTPException(status_code=400, detail=f"Unsupported engine: {engine}")
 

@@ -64,6 +64,10 @@ USER_ALLOWED = [
     ("GET", r"/api/email"),
     ("POST", r"/api/email"),
     ("POST", r"/api/databases/create"),
+    ("GET", r"/api/databases/available"),
+    ("GET", r"/api/sites/[^/]+/(databases|supabase)"),
+    ("POST", r"/api/sites/[^/]+/databases/password"),
+    ("POST", r"/api/sites/[^/]+/supabase/(install|control|publish|remove)"),
 ]
 USER_ALLOWED_RE = [(m, re.compile(f"^{p}$")) for m, p in USER_ALLOWED]
 

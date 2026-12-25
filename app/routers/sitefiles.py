@@ -49,7 +49,7 @@ def _space_left(domain: str) -> int:
     if not limit:
         return MAX_UPLOAD_BYTES
     u = siteapps.usage(domain, siteapps.site_dir(domains.NGINX_AVAILABLE, domain, site), [],
-                       [site["data_dir"]] if site.get("data_dir") else None)
+                       siteapps.data_dirs(domain, site))
     return max(0, limit * 1024 * 1024 - u["files"] - u["mail"])
 
 

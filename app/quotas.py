@@ -94,7 +94,7 @@ def check_site(domain: str, site: dict, notify: bool = True) -> Optional[dict]:
     db = site.get("db") or {}
     db_names = [("pg:" if db.get("engine") == "postgresql" else "") + db["name"]] if db.get("name") else []
     siteapps.forget_usage(domain)
-    u = siteapps.usage(domain, root, db_names, [site["data_dir"]] if site.get("data_dir") else None)
+    u = siteapps.usage(domain, root, db_names, siteapps.data_dirs(domain, site))
     quota = dict(site.get("quota") or {})
     result = {"checked_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     checks = [("disk", "pliki strony i poczta", u["files"] + u["mail"], limits.get("disk_mb", 0)),

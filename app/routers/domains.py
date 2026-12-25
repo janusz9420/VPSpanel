@@ -132,6 +132,8 @@ def purge_domain(domain: str) -> List[str]:
         notes.append(f"Usunięto folder danych {data}")
     if site.get("db"):
         notes.append(siteapps._drop_db(site["db"]))
+    from app import supabase
+    notes += supabase.remove(supabase.Stack(domain))
     # databases created in "Bazy danych" for this site
     from app.routers import databases
     for db in databases.forget_domain(domain):
@@ -281,6 +283,9 @@ def delete_domain(domain: str, request: Request):
         domain = validate_domain(domain)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    from app import supabase
+    if supabase.job(supabase.Stack(domain))["state"] == "running":
+        raise HTTPException(status_code=409, detail="Na tej stronie trwa instalacja Supabase — poczekaj, aż się skończy")
     notes = purge_domain(domain)
     return {"status": "deleted", "domain": domain, "notes": notes}
 
