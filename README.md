@@ -97,7 +97,7 @@ Data folders (Moodle, Nextcloud, n8n in `/opt/stacks/n8n-<domain>`) count toward
 Docker is installed once for the whole server; container apps such as n8n are attached to a specific domain through nginx. Container ports listen on localhost only, because Docker bypasses UFW rules.
 
 ## File manager
-The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in. "Upload folder" sends a whole folder with its subfolders; files and folders from your computer can also be dropped onto the list, and list items dragged onto folders and onto the path at the top.
+The **Pliki** tab (administrators only): browse folders, edit text files up to 2 MB (Ctrl+S saves), create files and folders, rename, delete, upload (up to 512 MB) and download. System folders, the panel's own files and database data are protected from deletion. New files get the owner of the folder they are created in. "Upload folder" sends a whole folder with its subfolders; files and folders from your computer can also be dropped onto the list, and list items dragged onto folders and onto the path at the top (holding over a folder opens it).
 
 **Files of one site** (Sites and Domains → site → **Files**): the same manager for the client, locked to their site's folder — upload, edit, move, delete and download as a ZIP. Symbolic links are not opened, so they cannot lead outside the site. The site's space limit applies.
 

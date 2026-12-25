@@ -97,7 +97,7 @@ Foldery z danymi (Moodle, Nextcloud, n8n w `/opt/stacks/n8n-<domena>`) wliczają
 Docker instaluje się na całym serwerze (raz), a aplikacje w kontenerach — jak n8n — są przypinane do konkretnej domeny przez nginx. Porty kontenerów są otwarte tylko lokalnie, bo Docker omija reguły UFW.
 
 ## Menedżer plików
-Zakładka **Pliki** (tylko administrator): przeglądanie folderów, edycja plików tekstowych do 2 MB (Ctrl+S zapisuje), tworzenie plików i folderów, zmiana nazwy, usuwanie, wgrywanie (do 512 MB) i pobieranie. Foldery systemowe, pliki panelu i dane baz są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają. „Wgraj folder” wysyła cały folder z podfolderami; pliki i foldery z komputera można też upuścić na listę, a elementy listy przeciągać na foldery i na ścieżkę u góry.
+Zakładka **Pliki** (tylko administrator): przeglądanie folderów, edycja plików tekstowych do 2 MB (Ctrl+S zapisuje), tworzenie plików i folderów, zmiana nazwy, usuwanie, wgrywanie (do 512 MB) i pobieranie. Foldery systemowe, pliki panelu i dane baz są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają. „Wgraj folder” wysyła cały folder z podfolderami; pliki i foldery z komputera można też upuścić na listę, a elementy listy przeciągać na foldery i na ścieżkę u góry (przytrzymanie nad folderem go otwiera).
 
 **Pliki jednej strony** (Strony i Domeny → strona → **Pliki**): ten sam menedżer dla klienta, zamknięty w folderze jego strony — wgrywanie, edycja, przenoszenie, usuwanie i pobieranie jako ZIP. Dowiązania symboliczne nie są otwierane, więc nie da się przez nie wyjść poza stronę. Obowiązuje limit miejsca strony.
 

@@ -384,7 +384,14 @@
             <tbody id="filesList" class="divide-y divide-zinc-800"></tbody>
           </table>
         </div>
-        <p class="text-[11px] text-zinc-500">Przeciągnij plik lub folder na inny folder (albo na ścieżkę u góry), żeby go przenieść. Pliki i całe foldery z komputera możesz upuścić prosto na listę.</p>
+        <div id="dragBar" class="hidden w-max max-w-[95vw] whitespace-nowrap fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#111113] border border-zinc-700 shadow-xl text-xs text-zinc-300">
+          <span>Przenosisz: <b id="dragName" translate="no" class="inline-block align-bottom max-w-[200px] truncate text-white"></b></span>
+          <span class="hidden sm:inline text-zinc-500">Przytrzymaj nad folderem, żeby go otworzyć</span>
+          <span data-drop=".." class="px-4 py-2 rounded-lg border border-dashed border-zinc-500 text-white">↑ Folder wyżej</span>
+        </div>
+        <div id="fileToast" class="hidden"></div>
+        <table class="hidden"><tbody id="dragKeep"></tbody></table>
+        <p class="text-[11px] text-zinc-500">Przeciągnij plik lub folder na inny folder (albo na ścieżkę u góry), żeby go przenieść. Przytrzymany nad folderem otwiera go. Pliki i całe foldery z komputera możesz upuścić prosto na listę.</p>
         <p id="filesHintAdmin" class="text-[11px] text-zinc-500">Kliknij plik, żeby go edytować (pliki tekstowe do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć. Foldery systemowe i pliki panelu są chronione przed usunięciem. Nowe pliki dostają właściciela folderu, w którym powstają.</p>
         <p id="filesHintSite" class="hidden text-[11px] text-zinc-500">To pliki tej strony („/” to jej główny folder). Kliknij plik, żeby go edytować (tekst do 2 MB). Zaznacz pliki i foldery, żeby pobrać je razem jako ZIP, przenieść albo usunąć.</p>
         </div>
@@ -3344,7 +3351,38 @@
     window.addEventListener('beforeunload', e => { if (uploadBusy) { e.preventDefault(); e.returnValue = ''; } });
 
     // ---------- drag and drop: rows onto folders, files and folders from the computer ----------
-    let dragPaths = null, dropEl = null;
+    let dragPaths = null, dropEl = null, dragRow = null, hoverPath = null, hoverTimer = null;
+    // Held over a folder (or the path, or "up"), a drag opens it, so things can go deeper than the list shows.
+    function hoverOpen(dest) {
+      if (hoverPath === dest) return;
+      clearTimeout(hoverTimer);
+      hoverPath = dest;
+      if (dest === null || dest === filesDir() || (dragPaths && dragPaths.some(p => dest === p || dest.startsWith(p + '/')))) return;
+      hoverTimer = setTimeout(() => {
+        hoverPath = null;
+        // the dragged row stays in the page: without it the browser would not report the end of the drag
+        if (dragRow) document.getElementById('dragKeep').appendChild(dragRow);
+        dropMark(null);
+        openDir(dest);
+      }, 800);
+    }
+    function dragDone() {
+      hoverOpen(null); dropMark(null);
+      dragPaths = null;
+      if (dragRow) dragRow.classList.remove('opacity-40');
+      dragRow = null;
+      document.getElementById('dragKeep').innerHTML = '';
+      document.getElementById('dragBar').classList.add('hidden');
+    }
+    let toastTimer = null;
+    function showToast(msg, isErr) {  // unlike showAlert it does not push the list down
+      const el = document.getElementById('fileToast');
+      el.textContent = msg;
+      el.className = `fixed bottom-6 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] px-4 py-2.5 rounded-xl text-sm font-medium shadow-xl border ${isErr ? 'bg-red-600 border-red-500' : 'bg-emerald-600 border-emerald-500'}`;
+      el.style.color = '#fff';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), isErr ? 12000 : 4000);
+    }
     function dropMark(el) {
       if (dropEl === el) return;
       const css = ['outline', 'outline-2', 'outline-emerald-500', '-outline-offset-2', 'bg-emerald-500/10'];
@@ -3355,7 +3393,7 @@
     const isFileDrag = e => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
     function dropTarget(e) {
       const el = e.target.closest('[data-drop]');
-      if (!el) return [null, filesDir()];
+      if (!el) return [e.target.closest('#filesBox'), filesDir()];  // the list itself = the open folder
       return [el, el.dataset.drop === '..' ? (filesDir().split('/').slice(0, -1).join('/') || '/') : el.dataset.drop];
     }
     // can the dragged rows go there: not into themselves and not where they already are
@@ -3386,10 +3424,21 @@
         dragPaths = fileSel.has(path) ? [...fileSel] : [path];  // a ticked row takes all ticked ones along
         e.dataTransfer.effectAllowed = 'move';
         e.dataTransfer.setData('text/plain', dragPaths.join('\n'));
+        dragRow = row;
+        const label = dragPaths.length === 1 ? path.split('/').pop() : `${dragPaths.length} elem.`;
+        setTimeout(() => {  // changing the page inside dragstart can cancel the drag
+          if (!dragPaths) return;
+          row.classList.add('opacity-40');
+          document.getElementById('dragName').textContent = label;
+          document.getElementById('fileToast').classList.add('hidden');
+          document.getElementById('dragBar').classList.remove('hidden');
+        }, 0);
       });
-      panel.addEventListener('dragend', () => { dragPaths = null; dropMark(null); });
+      panel.addEventListener('dragend', dragDone);
+      window.addEventListener('mousemove', () => { if (dragPaths) dragDone(); });  // never fires during a drag
       panel.addEventListener('dragover', e => {
         const [el, dest] = dropTarget(e);
+        hoverOpen(el && el.dataset.drop ? dest : null);
         if (dragPaths) {
           if (!el || !canDropRows(dest)) { dropMark(null); return; }
           e.preventDefault(); e.dataTransfer.dropEffect = 'move'; dropMark(el);
@@ -3397,11 +3446,12 @@
           e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; dropMark(el || document.getElementById('filesBox'));
         }
       });
-      panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) dropMark(null); });
+      panel.addEventListener('dragleave', e => { if (!panel.contains(e.relatedTarget)) { dropMark(null); hoverOpen(null); } });
       panel.addEventListener('drop', async e => {
         const [el, dest] = dropTarget(e), rows = dragPaths;
-        dropMark(null); dragPaths = null;
-        if (rows) { e.preventDefault(); if (el) filesMoveTo(rows, dest); return; }
+        const ok = rows && el && canDropRows(dest);
+        dragDone();
+        if (rows) { e.preventDefault(); if (ok) filesMoveTo(rows, dest); return; }
         if (!isFileDrag(e)) return;
         e.preventDefault();
         // the entries can only be taken before the first await
@@ -3479,8 +3529,8 @@
       try {
         const d = await api(`${filesApi}/move`, { paths: list, dest });
         const msg = `Przeniesiono do ${dest}: ${d.moved.length}` + (d.failed.length ? ` · nie przeniesiono ${d.failed.length}: ` + d.failed.map(f => `${f.path.split('/').pop()} (${f.error})`).join('; ') : '');
-        showAlert(msg, d.failed.length > 0);
-      } catch (err) { showAlert(err.message, true); }
+        showToast(msg, d.failed.length > 0);
+      } catch (err) { showToast(err.message, true); }
       loadFiles();
     }
     async function loadFiles() {
@@ -3499,7 +3549,7 @@
         if (!data.entries.length) { el.innerHTML = `<tr><td colspan="6" class="px-5 py-6 text-center text-zinc-500">Folder jest pusty.</td></tr>`; return; }
         const btn = 'px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] text-white';
         el.innerHTML = data.entries.map(f => `
-          <tr draggable="${!f.protected}" data-row="${escapeHtml(f.path)}" ${f.is_dir ? `data-drop="${escapeHtml(f.path)}"` : ''} class="hover:bg-zinc-900/50">
+          <tr draggable="${!f.protected}" data-row="${escapeHtml(f.path)}" ${f.is_dir ? `data-drop="${escapeHtml(f.path)}"` : ''} class="hover:bg-zinc-500/10 ${f.protected ? '' : 'cursor-grab'}">
             <td class="pl-5 pr-1 py-2"><input type="checkbox" data-path="${escapeHtml(f.path)}" onchange="fileToggle(this)" class="file-sel accent-emerald-500" /></td>
             <td class="px-3 py-2" translate="no"><span role="button" tabindex="0" onkeydown="if (event.key === 'Enter') this.click()" onclick="${f.is_dir ? `openDir(${jsArg(f.path)})` : `editFileModal(${jsArg(f.path)})`}" class="cursor-pointer ${f.is_dir ? 'text-white font-medium' : 'text-zinc-300'} hover:underline">${f.is_dir ? '📁' : '📄'} ${escapeHtml(f.name)}${f.is_link ? ' <span class="text-[10px] text-sky-400">→ link</span>' : ''}</span></td>
             <td class="px-3 py-2 text-right text-xs text-zinc-400 tabular-nums">${f.is_dir ? '' : fmtBytes(f.size)}</td>
