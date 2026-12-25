@@ -132,7 +132,9 @@ Log in with a key instead of a password — for the administrator (the root acco
 
 **Supabase for each site** (Sites and Domains → site → **Databases**): the administrator or the site's client installs its own, separate Supabase at `supabase.<domain>` (a DNS A record is needed). It has its own database, passwords, keys and ports; the details can be viewed in the panel and e-mailed. Only the client sees the passwords of their site. One Supabase takes about 2–2.5 GB of memory, so the panel refuses another one when less than 3 GB of memory or 8 GB of disk is free. Deleting the site also deletes its Supabase with the data.
 
-**Databases of a site:** the same tab lists the databases of the site and can generate a new password. Only engines running on the server can be chosen for a new database.
+**Databases of a site:** the same tab lists the databases of the site and can generate a new password. "Log in to the database" next to MySQL, MariaDB and PostgreSQL opens Adminer (port 8081) with the user and database filled in. Only engines running on the server can be chosen for a new database.
+
+**Redis password** (Databases → "Hasło w Redisie" card): the main Redis account has no password by default, so every program on the server sees everyone's data. "Zabezpiecz Redisa" (secure) generates a password and sets it without a restart (`requirepass` in `/etc/redis/redis.conf`); if it cannot be saved, the change is undone. The card shows what is connected now and on which account, the number of attempts refused for lack of a password, and the password itself (administrator only). Apps that connect without a password need it entered afterwards. Client accounts work as before. "Wyłącz hasło" undoes it.
 
 **Database passwords off the process list:** when creating MySQL/MariaDB, PostgreSQL, Supabase and Redis databases, the command with the password goes on standard input, not on the command line. A client's Redis account sees only `login:*` keys and has no admin or dangerous commands (`CONFIG`, `FLUSHALL`…).
 

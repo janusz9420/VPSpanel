@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.system import cmd_error, run_cmd, validate_domain, validate_identifier
-from app.users import CONFIG_DIR, _write_private, is_admin, require_domain, require_own_prefix
+from app.users import CONFIG_DIR, _write_private, is_admin, require_admin, require_domain, require_own_prefix
 
 # which site a database belongs to, so deleting the site deletes its databases too
 DB_REGISTRY = CONFIG_DIR / "databases.json"
@@ -137,17 +137,8 @@ def install_engine(payload: EngineInstall):
 
 
 def _redis_account(username: str, password: str):
-    """Only its own keys and channels ("<user>:..."), no admin or dangerous commands (CONFIG,
-    FLUSHALL, DEBUG, KEYS…): an account must not read other clients' data or write files.
-    The command goes on stdin, so the password is not in the process list."""
-    quoted = '"' + password.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    res = run_cmd(["redis-cli"], input_text=(
-        f"ACL SETUSER {username} reset on >{quoted} ~{username}:* &{username}:* +@all -@admin -@dangerous\n"))
-    if res.ok and "ERR" in res.stdout:
-        return type(res)(False, res.stdout, res.stdout, 1)
-    if res.ok:  # an account made at run time is gone after a restart unless it is written to the config
-        run_cmd(["redis-cli"], input_text="CONFIG REWRITE\n")
-    return res
+    from app import redisdb
+    return redisdb.account(username, password)
 
 
 def change_password(db: dict, password: str) -> None:
@@ -376,6 +367,50 @@ def mongo_adopt(payload: MongoAdopt):
     from app import mongo
     try:
         mongo.adopt(payload.user.strip(), payload.password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}
+
+
+# ---------- password of the main Redis account (admin only)
+
+class RedisAdopt(BaseModel):
+    password: str
+
+
+@router.get("/redis/security")
+def redis_security(request: Request, secrets: bool = False):
+    from app import redisdb
+    require_admin(request)
+    return redisdb.status(with_password=secrets)
+
+
+@router.post("/redis/secure")
+def redis_secure(request: Request):
+    from app import redisdb
+    require_admin(request)
+    try:
+        return redisdb.secure()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/redis/insecure")
+def redis_insecure(request: Request):
+    from app import redisdb
+    require_admin(request)
+    try:
+        return redisdb.disable()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/redis/adopt")
+def redis_adopt(payload: RedisAdopt, request: Request):
+    from app import redisdb
+    require_admin(request)
+    try:
+        redisdb.adopt(payload.password)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"ok": True}

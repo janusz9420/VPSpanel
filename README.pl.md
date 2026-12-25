@@ -132,7 +132,9 @@ Logowanie kluczem zamiast hasła — dla administratora (konto root: Ustawienia 
 
 **Supabase dla każdej strony** (Strony i Domeny → strona → **Bazy danych**): administrator albo klient strony instaluje jej własny, oddzielny Supabase pod adresem `supabase.<domena>` (potrzebny rekord DNS A). Ma osobną bazę, hasła, klucze i porty; dane można podejrzeć w panelu i dostać e-mailem. Hasła strony klienta widzi tylko on. Jeden Supabase zajmuje ok. 2–2,5 GB pamięci, więc panel nie zainstaluje kolejnego, gdy wolnych jest mniej niż 3 GB pamięci lub 8 GB dysku. Usunięcie strony usuwa też jej Supabase z danymi.
 
-**Bazy strony:** ta sama zakładka pokazuje bazy przypisane do strony i pozwala wygenerować nowe hasło. Przy tworzeniu bazy do wyboru są tylko silniki działające na serwerze.
+**Bazy strony:** ta sama zakładka pokazuje bazy przypisane do strony i pozwala wygenerować nowe hasło. „Zaloguj się do bazy” przy MySQL, MariaDB i PostgreSQL otwiera Adminera (port 8081) z wpisanym użytkownikiem i bazą. Przy tworzeniu bazy do wyboru są tylko silniki działające na serwerze.
+
+**Hasło w Redisie** (Bazy danych → „Hasło w Redisie”): konto główne Redisa domyślnie nie ma hasła, więc każdy program na serwerze widzi dane wszystkich. „Zabezpiecz Redisa” generuje hasło i ustawia je bez restartu (`requirepass` w `/etc/redis/redis.conf`); jeśli nie da się go zapisać, zmiana jest cofana. Karta pokazuje, co jest teraz połączone i na jakim koncie, liczbę prób odrzuconych z powodu braku hasła oraz samo hasło (tylko administratorowi). Aplikacjom łączącym się bez hasła trzeba je potem wpisać. Konta klientów działają bez zmian. „Wyłącz hasło” cofa zmianę.
 
 **Hasła baz poza listą procesów:** przy zakładaniu baz MySQL/MariaDB, PostgreSQL, Supabase i Redis polecenie z hasłem idzie na standardowe wejście, nie w linii poleceń. Konto Redis klienta widzi tylko klucze `login:*` i nie ma poleceń administracyjnych ani niebezpiecznych (`CONFIG`, `FLUSHALL`…).
 
